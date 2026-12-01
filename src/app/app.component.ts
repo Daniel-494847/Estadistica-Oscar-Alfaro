@@ -119,6 +119,24 @@ interface VistaHoja {
               <div class="small text-white-50 mt-2">Abre la vista previa. La descarga se realiza al presionar el botón de descarga.</div>
             </div>
           </div></div>
+          <div class="col-md-6"><div class="menu-card h-100 p-4">
+            <div class="d-flex justify-content-between align-items-start">
+              <div class="fs-1 text-primary"><i class="bi bi-file-earmark-word"></i></div>
+              <span class="badge text-bg-primary rounded-pill">WORD</span>
+            </div>
+            <div class="fw-bold fs-5 mt-2">Descargar informe</div>
+            <div class="small mb-3">Informe estadístico del trimestre elegido, con cuadros y gráficos.</div>
+            <div class="menu-panel__pdf-controls">
+              <label for="informeTrimMenu" class="form-label small fw-bold">Trimestre</label>
+              <select id="informeTrimMenu" class="form-select form-select-sm" [value]="informeTrim()" (change)="informeTrim.set(+$any($event.target).value)">
+                @for (t of trimestres; track t) { <option [value]="t">{{ t }}º trimestre</option> }
+              </select>
+              <button class="btn btn-primary w-100 mt-3 fw-bold" (click)="descargarInformeDesdeMenu()" [disabled]="generandoInforme()">
+                <i class="bi bi-download me-2"></i>{{ generandoInforme() ? 'Generando...' : 'Descargar informe Word' }}
+              </button>
+              <div class="small text-muted mt-2">{{ informeMsg() }}</div>
+            </div>
+          </div></div>
           <div class="col-md-6"><button class="btn menu-card w-100 p-4 text-start h-100" (click)="exportar()">
             <div class="fs-1 text-success"><i class="bi bi-file-earmark-excel"></i></div><div class="fw-bold fs-5">Descargar Excel</div><div class="small">Libro con los 9 cuadros (1º, 2º y 3º trimestre) y hojas de reprobados.</div>
           </button></div>
@@ -1700,6 +1718,29 @@ export class AppComponent {
       cont.remove();
     }
     return capturas;
+  }
+
+  /** Genera el informe desde el menú: prepara los gráficos y vuelve al menú al terminar. */
+  async descargarInformeDesdeMenu() {
+    this.generandoInforme.set(true);
+    const vistaAnterior = this.vista();
+    try {
+      // El Word incluye los gráficos; si se descarga desde el menú aún no están montados.
+      if (!this.charts.length) {
+        this.informeMsg.set('Preparando gráficos del informe...');
+        await this.abrirGraficos();
+      }
+      await this.descargarInformeWord();
+    } catch (e) {
+      console.error(e);
+      this.informeMsg.set('No se pudo generar el informe');
+    } finally {
+      if (this.vista() !== vistaAnterior) {
+        this.charts.forEach(c => c.destroy()); this.charts = [];
+        this.vista.set(vistaAnterior);
+      }
+      this.generandoInforme.set(false);
+    }
   }
 
   async descargarInformeWord() {
