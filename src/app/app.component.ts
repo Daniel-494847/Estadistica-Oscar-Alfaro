@@ -8,6 +8,21 @@ import { IMG } from './imagenes';
 type TipoGrafico = 'columna' | 'linea' | 'pastel' | 'barras' | 'area' | 'dispersion' | 'histograma' | 'combinado';
 const TIPOS_GRAFICO: TipoGrafico[] = ['columna', 'linea', 'pastel', 'barras', 'area', 'dispersion', 'histograma', 'combinado'];
 
+/** Valores ya calculados de una hoja de la vista previa (uno por trimestre). */
+interface VistaHoja {
+  trim: number;
+  def: ReturnType<typeof definir>;
+  sub: boolean;
+  todas: Col[];
+  filas: Fila[];
+  tot: Fila;
+  titulos: string[];
+  titulosReprobados: string[];
+  reprobadosPorGrado: { grado: string; filas: Reprobado[] }[];
+  totalReprobados: number;
+  valorCelda: (c: Col, g: string, i: number) => any;
+}
+
 @Component({
   selector: 'app-root',
   standalone: true,
@@ -433,7 +448,7 @@ const TIPOS_GRAFICO: TipoGrafico[] = ['columna', 'linea', 'pastel', 'barras', 'a
       }
 
       <div class="d-grid gap-2 d-sm-flex flex-sm-wrap align-items-sm-center mt-3">
-        <button class="btn btn-primary" (click)="pdfPreparado.set(false); vista.set('previa')">🖨 Vista Previa e Imprimir</button>
+        <button class="btn btn-primary" (click)="prepararVistaForm()">🖨 Vista Previa e Imprimir</button>
         <button class="btn btn-success" (click)="guardar()" [disabled]="trimBloqueado()">💾 Guardar Registro</button>
         <span class="small text-muted text-center text-sm-start w-100">{{ cargando() ? 'Procesando...' : msg() }}</span>
       </div>
@@ -454,10 +469,9 @@ const TIPOS_GRAFICO: TipoGrafico[] = ['columna', 'linea', 'pastel', 'barras', 'a
     <div class="no-print container-fluid bg-light border-bottom py-2">
       <div class="d-flex gap-2 align-items-center flex-wrap">
         <button class="btn btn-outline-secondary btn-sm" (click)="salir()">← Volver al Menú</button>
-        <button class="btn btn-success btn-sm" (click)="exportarActual()">⬇ Excel (este cuadro)</button>
         <button class="btn btn-danger btn-sm" (click)="descargarPDF()" [disabled]="cargando()">⬇ PDF</button>
         @if (pdfPreparado()) {
-          <span class="badge text-bg-danger">Vista previa · {{ nombreTipo() }} · {{ pdfTrim() === 0 ? 'todos los trimestres' : pdfTrim() + 'º trimestre' }}</span>
+          <span class="badge text-bg-danger">Vista previa · {{ nombreTipo() }} · {{ pdfTrim() === 0 ? '1º, 2º y 3º trimestre' : pdfTrim() + 'º trimestre' }}</span>
           @if (pdfTrim() === 0) {
             <button class="btn btn-danger btn-sm fw-bold" (click)="descargarPDFs()" [disabled]="cargando()">
               <i class="bi bi-download me-1"></i>Descargar los 3 PDF
@@ -471,43 +485,45 @@ const TIPOS_GRAFICO: TipoGrafico[] = ['columna', 'linea', 'pastel', 'barras', 'a
         <span class="small text-muted">{{ cargando() ? 'Generando...' : msg() }}</span>
       </div>
     </div>
-    <div class="hoja">
+    <!-- Una hoja por cada trimestre seleccionado (1, 2 y 3, o solo el elegido) -->
+    @for (v of vistasPrevia(); track v.trim) {
+    <div class="hoja" [attr.data-trim]="v.trim">
       <div class="cab">
         <img [src]="escudoUE()" alt="Escudo de la unidad educativa">
-        <div>@for (l of titulos(); track $index) { <div [class.b]="$index === 0">{{ l }}</div> }</div>
+        <div>@for (l of v.titulos; track $index) { <div [class.b]="$index === 0">{{ l }}</div> }</div>
         <img [src]="img.retrato" alt="">
       </div>
       <table [class]="'cuadro ' + tipo()">
         <thead>
           <tr>
-            <th class="grado" [attr.rowspan]="sub() ? 3 : 2">GRADOS</th>
-            @for (c of def().campos; track c.nombre) { <th class="campo" [attr.colspan]="c.areas.length * def().nArea">{{ c.nombre }}</th> }
-            @if (sub()) { <th class="campo" [attr.colspan]="def().total.length" rowspan="2">{{ tipo() === 'promret' ? 'TOTALES:' : 'TOTALES' }}</th> }
-            @else { @for (c of def().total; track c.key) { <th class="rot" rowspan="2"><span>{{ c.titulo }}</span></th> } }
+            <th class="grado" [attr.rowspan]="v.sub ? 3 : 2">GRADOS</th>
+            @for (c of v.def.campos; track c.nombre) { <th class="campo" [attr.colspan]="c.areas.length * v.def.nArea">{{ c.nombre }}</th> }
+            @if (v.sub) { <th class="campo" [attr.colspan]="v.def.total.length" rowspan="2">{{ tipo() === 'promret' ? 'TOTALES:' : 'TOTALES' }}</th> }
+            @else { @for (c of v.def.total; track c.key) { <th class="rot" rowspan="2"><span>{{ c.titulo }}</span></th> } }
           </tr>
           <tr>
-            @for (c of def().campos; track c.nombre) { @for (a of c.areas; track a.id) {
-              <th [attr.colspan]="def().nArea" [class.rot]="!sub()">@if (sub()) { {{ a.nombre }} } @else { <span>{{ a.nombre }}</span> }</th>
+            @for (c of v.def.campos; track c.nombre) { @for (a of c.areas; track a.id) {
+              <th [attr.colspan]="v.def.nArea" [class.rot]="!v.sub">@if (v.sub) { {{ a.nombre }} } @else { <span>{{ a.nombre }}</span> }</th>
             } }
           </tr>
-          @if (sub()) { <tr>@for (c of todas(); track c.key) { <th class="rot"><span>{{ c.titulo }}</span></th> }</tr> }
+          @if (v.sub) { <tr>@for (c of v.todas; track c.key) { <th class="rot"><span>{{ c.titulo }}</span></th> }</tr> }
         </thead>
         <tbody>
           @for (g of grados; track g; let i = $index) {
             <tr><th class="grado">{{ g }}</th>
-              @for (c of todas(); track c.key) { <td [class.pc]="c.titulo === '%'">{{ valorCelda(c, g, i) }}</td> }
+              @for (c of v.todas; track c.key) { <td [class.pc]="c.titulo === '%'">{{ v.valorCelda(c, g, i) }}</td> }
             </tr>
           }
-          <tr class="tot"><th class="grado">TOTALES</th>@for (c of todas(); track c.key) { <td>{{ tot()[c.key] }}</td> }</tr>
+          <tr class="tot"><th class="grado">TOTALES</th>@for (c of v.todas; track c.key) { <td>{{ v.tot[c.key] }}</td> }</tr>
         </tbody>
       </table>
       <div class="pie">
         @switch (tipo()) {
-          @case ('temas') { <div>PORCENTAJE DE TEMAS AVANZADOS: <b class="caja">{{ tot()['t_pct'] }}</b></div> }
+          @case ('temas') { <div>PORCENTAJE DE TEMAS AVANZADOS: <b class="caja">{{ v.tot['t_pct'] }}</b></div> }
           @case ('promret') {
-            <div>PORCENTAJE DE PROMOVIDOS: <b class="caja">{{ tot()['t_pp'] }}</b></div>
-            <div>PORCENTAJE DE RETENIDOS: <b class="caja">{{ tot()['t_pr'] }}</b></div> }
-          @case ('promedio') { <div>PROMEDIO <b class="caja">{{ tot()['prom'] }}</b></div> }
+            <div>PORCENTAJE DE PROMOVIDOS: <b class="caja">{{ v.tot['t_pp'] }}</b></div>
+            <div>PORCENTAJE DE RETENIDOS: <b class="caja">{{ v.tot['t_pr'] }}</b></div> }
+          @case ('promedio') { <div>PROMEDIO <b class="caja">{{ v.tot['prom'] }}</b></div> }
         }
         <input class="lugar" [value]="lugar()" (input)="lugar.set($any($event.target).value)">
       </div>
@@ -515,11 +531,11 @@ const TIPOS_GRAFICO: TipoGrafico[] = ['columna', 'linea', 'pastel', 'barras', 'a
 
     <!-- Segunda hoja: registro nominal de reprobados, agrupado por grado -->
     @if (tipo() === 'promret') {
-      <div class="hoja hoja-reprobados">
+      <div class="hoja hoja-reprobados" [attr.data-trim]="v.trim">
         <div class="cab">
           <img [src]="escudoUE()" alt="Escudo de la unidad educativa">
           <div>
-            @for (l of titulosReprobados(); track $index) { <div [class.b]="$index === 0">{{ l }}</div> }
+            @for (l of v.titulosReprobados; track $index) { <div [class.b]="$index === 0">{{ l }}</div> }
           </div>
           <img [src]="img.retrato" alt="">
         </div>
@@ -531,7 +547,7 @@ const TIPOS_GRAFICO: TipoGrafico[] = ['columna', 'linea', 'pastel', 'barras', 'a
             </tr>
           </thead>
           <tbody>
-            @for (g of reprobadosPorGrado(); track g.grado) {
+            @for (g of v.reprobadosPorGrado; track g.grado) {
               <tr class="grado-fila"><th [attr.colspan]="areasVisibles().length + 2">GRADO {{ g.grado }}</th></tr>
               @for (r of g.filas; track r.id; let i = $index) {
                 <tr>
@@ -546,10 +562,11 @@ const TIPOS_GRAFICO: TipoGrafico[] = ['columna', 'linea', 'pastel', 'barras', 'a
           </tbody>
         </table>
         <div class="pie">
-          <div>Total de registros: <b class="caja">{{ totalReprobados() }}</b></div>
+          <div>Total de registros: <b class="caja">{{ v.totalReprobados }}</b></div>
           <input class="lugar" [value]="lugar()" (input)="lugar.set($any($event.target).value)">
         </div>
       </div>
+    }
     }
   }
 
@@ -783,7 +800,7 @@ const TIPOS_GRAFICO: TipoGrafico[] = ['columna', 'linea', 'pastel', 'barras', 'a
     .menu-panel__pdf-controls .form-select { background: rgba(255,255,255,.96); }
     @media (max-width: 576px) { .menu-panel { padding: 1.75rem 1rem 1.25rem; border-radius: 20px; } .menu-panel__title { font-size: 1.7rem; } }
     @page { size: letter landscape; margin: 12mm; }
-    @media print { body { background: #fff !important; } .no-print { display: none !important; } .hoja { margin: 0; padding: 0; max-width: none; } }
+    @media print { body { background: #fff !important; } .no-print { display: none !important; } .hoja { margin: 0; padding: 0; max-width: none; break-inside: avoid; page-break-inside: avoid; } }
   `],
 })
 export class AppComponent {
@@ -811,8 +828,16 @@ export class AppComponent {
   modalGuardado = signal(false); private modalGuardadoTimer: any;
   informeTrim = signal(1); generandoInforme = signal(false); informeMsg = signal('');
   pdfTipo = signal<Tipo>('temas'); pdfTrim = signal(0); pdfPreparado = signal(false); // 0 = todos los trimestres
+  pdfHojas = signal<number[]>([]); // trimestres mostrados en la vista previa del menú
+  pdfDatos = signal<Record<number, Record<string, Fila | undefined>>>({}); // datos leídos por trimestre
   correo = signal(''); clave = signal(''); // formulario de acceso administrador
   admin = computed(() => this.auth.esAdmin);
+  // Cada hoja se calcula con sus propios datos para poder mostrar varios trimestres a la vez.
+  pdfVistas = computed(() => this.pdfHojas().map(t => this.construirVistaHoja(t, this.pdfDatos()[t] ?? {})));
+  // La vista previa abierta desde un formulario muestra solo el cuadro abierto.
+  vistasPrevia = computed(() => this.pdfVistas().length
+    ? this.pdfVistas()
+    : [this.construirVistaHoja(this.trim(), this.datos())]);
   bloqueos = signal<Record<number, boolean>>({}); // edición bloqueada por trimestre
   bloqueoMsg = signal('');
   trimPreferido = signal(1); // trimestre que se abre por defecto en los formularios
@@ -874,6 +899,35 @@ export class AppComponent {
 
   nombreTipo = () => this.tipos.find(t => t[0] === this.tipo())![1];
   etiqueta = (t: number) => ({ temas: 'T. AVANZ', promedio: 'PROM', promret: 'PROM Y RET' }[this.tipo()]) + ` ${t}º TRIM`;
+
+  /** Calcula todas las celdas de una hoja a partir de los datos de su trimestre. */
+  private construirVistaHoja(t: number, datos: Record<string, Fila | undefined>): VistaHoja {
+    const def = definir(this.tipo(), t, this.admin(), this.areasCfg());
+    const todas = [...def.cols, ...def.total];
+    const filas = this.grados.map(g => calcular(todas, datos[gid(g)] ?? {}));
+    const titulos = lineas(this.tipo(), t, this.gestion(), this.nombreUE());
+    const reprobadosPorGrado = GRADOS
+      .map(g => ({ grado: g, filas: reprobadosDe(datos[gid(g)]) }))
+      .filter(x => x.filas.length);
+    return {
+      trim: t,
+      def,
+      sub: def.nArea > 1,
+      todas,
+      filas,
+      tot: totales(todas, filas),
+      titulos,
+      titulosReprobados: this.tipo() === 'promret'
+        ? [`REGISTRO DE ESTUDIANTES REPROBADOS POR GRADO · ${['PRIMER', 'SEGUNDO', 'TERCER'][t - 1]} TRIMESTRE GESTIÓN ${this.gestion()}`, ...titulos.slice(1)]
+        : [],
+      reprobadosPorGrado,
+      totalReprobados: reprobadosPorGrado.reduce((s, g) => s + g.filas.length, 0),
+      valorCelda: (c, g, i) => c.entrada && c.key !== 't_ret'
+        ? (datos[gid(g)]?.[c.key] ?? '')
+        : filas[i][c.key],
+    };
+  }
+
   colsDe = (id: string) => this.def().cols.filter(c => c.key === id || c.key.startsWith(id + '_'));
   // t_ret se registra a mano, pero se muestra su valor efectivo (registrado o calculado)
   valorCelda = (c: Col, g: string, i: number) =>
@@ -914,12 +968,20 @@ export class AppComponent {
 
   async abrir(t: Tipo) {
     this.pdfPreparado.set(false);
+    this.pdfHojas.set([]);
+    this.pdfDatos.set({});
     this.tipo.set(t);
     this.guardado.set(false);
     this.vista.set('form');
     await this.cargarAcceso();
     this.trim.set(this.trimPreferido());
     await this.cargar(true);
+  }
+
+  /** Vista previa desde el formulario: solo el cuadro y trimestre abiertos. */
+  prepararVistaForm() {
+    this.pdfHojas.set([]); this.pdfDatos.set({}); this.pdfPreparado.set(false);
+    this.vista.set('previa');
   }
 
   abrirAdmin() { this.correo.set(''); this.clave.set(''); this.auth.error.set(''); this.vista.set('admin'); }
@@ -1248,7 +1310,7 @@ export class AppComponent {
     }
   }
 
-  salir() { this.charts.forEach(c => c.destroy()); this.charts = []; this.pdfPreparado.set(false); this.vista.set('menu'); }
+  salir() { this.charts.forEach(c => c.destroy()); this.charts = []; this.pdfPreparado.set(false); this.pdfHojas.set([]); this.pdfDatos.set({}); this.vista.set('menu'); }
 
   // Agregados a nivel de Unidad Educativa (los 12 grados) para cada trimestre
   private async obtenerAgregados() {
@@ -1857,7 +1919,8 @@ export class AppComponent {
 
   otro() { this.guardado.set(false); this.grado.set(this.grados[(this.grados.indexOf(this.grado()) + 1) % 12]); }
 
-  private id = () => `${this.tipo()}_${this.trim()}`;
+  private idDe = (tipo: Tipo, t: number) => `${tipo}_${t}`;
+  private id = () => this.idDe(this.tipo(), this.trim());
   async cargar(autoGrado = false) {
     this.msg.set(''); this.cargando.set(true);
     try {
@@ -1954,18 +2017,6 @@ export class AppComponent {
     this.cargando.set(false);
   }
 
-  // Excel del cuadro abierto
-  async exportarActual() {
-    this.cargando.set(true); this.msg.set('Generando Excel...');
-    try {
-      const d = await this.fb.leer(this.id(), this.coleccion());
-      await this.exp.exportarExcelUno(this.tipo(), this.trim(), d, this.areasCfg(), this.nombreUE(), this.escudoUE(), this.img.retrato);
-      this.registrarDescarga('excel', `cuadros-${this.tipo()}-${this.trim()}trim.xlsx`);
-      this.msg.set('Excel descargado');
-    } catch (e) { console.error(e); this.msg.set('No se pudo generar el Excel'); }
-    this.cargando.set(false);
-  }
-
   // PDF con el mismo formato horizontal que en una computadora, incluso desde el celular.
   private async cargarLibsPDF() {
     const [{ default: html2canvas }, { jsPDF }] = await Promise.all([
@@ -1974,8 +2025,13 @@ export class AppComponent {
     return { html2canvas, jsPDF };
   }
 
-  private async generarPDF(libs: Awaited<ReturnType<AppComponent['cargarLibsPDF']>>, nombreArchivo: string) {
-    const hojas = [...document.querySelectorAll<HTMLElement>('.hoja')];
+  /** Hojas de un trimestre concreto (incluye la segunda hoja de reprobados). */
+  private hojasDe(t: number) {
+    return [...document.querySelectorAll<HTMLElement>(`.hoja[data-trim="${t}"]`)];
+  }
+
+  private async generarPDF(libs: Awaited<ReturnType<AppComponent['cargarLibsPDF']>>, nombreArchivo: string, seleccionadas?: HTMLElement[]) {
+    const hojas = seleccionadas?.length ? seleccionadas : [...document.querySelectorAll<HTMLElement>('.hoja')];
     if (!hojas.length) throw new Error('No se encontró la vista previa');
 
     const opciones = { orientation: 'landscape', unit: 'mm', format: 'letter', compress: true } as const;
@@ -1983,7 +2039,7 @@ export class AppComponent {
     const margen = 8;
     const ancho = medidas.internal.pageSize.getWidth() - margen * 2;
     const altoPagina = medidas.internal.pageSize.getHeight() - margen * 2;
-    const paginas: { canvas: HTMLCanvasElement; altoMM: number }[] = [];
+    const paginas: { canvas: HTMLCanvasElement; anchoMM: number; altoMM: number }[] = [];
 
     for (const hoja of hojas) {
       // Se captura una copia con el ancho de escritorio para que en el celular
@@ -2021,18 +2077,14 @@ export class AppComponent {
       ctxNitido.drawImage(canvas, 0, 0, reducido.width, reducido.height);
       canvas = reducido;
 
-      const altoParcela = Math.floor(canvas.width * altoPagina / ancho);
-      let y = 0;
-      while (y < canvas.height) {
-        const alto = Math.min(altoParcela, canvas.height - y);
-        const parte = document.createElement('canvas');
-        parte.width = canvas.width; parte.height = alto;
-        const ctx = parte.getContext('2d')!;
-        ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, parte.width, parte.height);
-        ctx.drawImage(canvas, 0, y, canvas.width, alto, 0, 0, canvas.width, alto);
-        paginas.push({ canvas: parte, altoMM: alto * ancho / canvas.width });
-        y += alto;
-      }
+      // Un trimestre = una sola página. Se escala la hoja completa para que quepa
+      // en el área imprimible (sin recortarla ni repartirla entre varias páginas).
+      const escala = Math.min(ancho / canvas.width, altoPagina / canvas.height);
+      paginas.push({
+        canvas,
+        anchoMM: canvas.width * escala,
+        altoMM: canvas.height * escala,
+      });
     }
 
     // JPEG a alta calidad mantiene nítidas las letras y los gráficos; PNG inflaba
@@ -2080,7 +2132,10 @@ export class AppComponent {
       const doc = new libs.jsPDF(opciones);
       imagenes.forEach((url, i) => {
         if (i) doc.addPage();
-        doc.addImage(url, 'JPEG', margen, margen, ancho, paginas[i].altoMM, undefined, 'FAST');
+        const hoja = paginas[i];
+        const x = margen + (ancho - hoja.anchoMM) / 2;
+        const y = margen + (altoPagina - hoja.altoMM) / 2;
+        doc.addImage(url, 'JPEG', x, y, hoja.anchoMM, hoja.altoMM, undefined, 'FAST');
       });
       return doc;
     };
@@ -2098,13 +2153,15 @@ export class AppComponent {
     setTimeout(() => URL.revokeObjectURL(url), 2000);
   }
 
-  // PDF del cuadro abierto (botón de la vista previa)
+  // PDF de exactamente lo que muestra la vista previa: un trimestre o los tres
   async descargarPDF() {
+    if (this.pdfPreparado() && this.pdfTrim() === 0) { await this.descargarPDFs(); return; }
     this.cargando.set(true); this.msg.set('Generando PDF...');
     try {
       const libs = await this.cargarLibsPDF();
-      await this.generarPDF(libs, this.nombreArchivo('pdf'));
-      this.registrarDescarga('pdf', this.nombreArchivo('pdf'));
+      const nombre = this.nombreArchivo('pdf');
+      await this.generarPDF(libs, nombre, this.hojasDe(this.trim()));
+      this.registrarDescarga('pdf', nombre);
       this.msg.set('PDF descargado');
     } catch (e) {
       console.error(e);
@@ -2116,15 +2173,28 @@ export class AppComponent {
   // El menú solo prepara la vista previa; la descarga siempre la inicia el usuario
   async prepararPDF() {
     this.cargando.set(true); this.msg.set('Abriendo vista previa...');
-    const t = this.pdfTrim() === 0 ? TRIMESTRES[0] : this.pdfTrim();
+    const trims = this.pdfTrim() === 0 ? [...TRIMESTRES] : [this.pdfTrim()];
     try {
-      this.tipo.set(this.pdfTipo()); this.trim.set(t);
-      await this.cargar();
+      this.tipo.set(this.pdfTipo());
+      const porTrimestre: Record<number, Record<string, Fila | undefined>> = {};
+      for (const t of trims) {
+        const d = await this.fb.leer(this.idDe(this.pdfTipo(), t), this.coleccion());
+        porTrimestre[t] = d?.['datos'] ?? {};
+        // Gestión y lugar son comunes a los tres trimestres del cuadro.
+        if (t === trims[0]) {
+          if (d?.['gestion']) this.gestion.set(d['gestion']);
+          if (d?.['lugar']) this.lugar.set(d['lugar']);
+        }
+      }
+      this.pdfDatos.set(porTrimestre);
+      this.pdfHojas.set(trims);
+      this.trim.set(trims[0]);
+      this.datos.set(porTrimestre[trims[0]]);
       this.pdfPreparado.set(true);
       this.vista.set('previa');
-      this.msg.set(this.pdfTrim() === 0
-        ? 'Vista previa lista. Presione «Descargar los 3 PDF» para generar los archivos.'
-        : `Vista previa lista. Presione «⬇ PDF» para descargar el ${t}º trimestre.`);
+      this.msg.set(trims.length > 1
+        ? `Vista previa de los ${trims.length} trimestres lista. Presione «⬇ PDF» para descargarlos.`
+        : `Vista previa lista. Presione «⬇ PDF» para descargar el ${trims[0]}º trimestre.`);
     } catch (e) {
       console.error(e);
       this.msg.set('No se pudo abrir la vista previa');
@@ -2133,22 +2203,17 @@ export class AppComponent {
     }
   }
 
-  // Botón explícito de la vista previa: descarga uno o los tres archivos PDF
+  // Botón explícito de la vista previa: un PDF por cada trimestre mostrado
   async descargarPDFs() {
     this.cargando.set(true); this.msg.set('Preparando PDF...');
-    const tipoAnterior = this.tipo(), trimAnterior = this.trim(), vistaAnterior = this.vista();
-    const trims = this.pdfTrim() === 0 ? [...TRIMESTRES] : [this.pdfTrim()];
+    const trims = this.pdfHojas().length ? this.pdfHojas() : [this.trim()];
     try {
       const libs = await this.cargarLibsPDF();
       for (const t of trims) {
         this.msg.set(`Generando PDF ${t}º trimestre...`);
-        this.tipo.set(this.pdfTipo()); this.trim.set(t);
-        await this.cargar();
-        this.cargando.set(true);
-        this.vista.set('previa');
-        await new Promise(r => setTimeout(r, 550)); // esperar a que Angular pinte la hoja
-        await this.generarPDF(libs, `cuadros-${this.pdfTipo()}-${t}trim.pdf`);
-        this.registrarDescarga('pdf', `cuadros-${this.pdfTipo()}-${t}trim.pdf`, { trimestre: t, cuadro: this.pdfTipo() });
+        const nombre = `cuadros-${this.tipo()}-${t}trim.pdf`;
+        await this.generarPDF(libs, nombre, this.hojasDe(t));
+        this.registrarDescarga('pdf', nombre, { trimestre: t, cuadro: this.tipo() });
         await new Promise(r => setTimeout(r, 350)); // espacio entre descargas
       }
       this.msg.set(`${trims.length} PDF descargados`);
@@ -2156,7 +2221,6 @@ export class AppComponent {
       console.error(e);
       this.msg.set('No se pudieron generar los PDF');
     } finally {
-      this.tipo.set(tipoAnterior); this.trim.set(trimAnterior); this.vista.set(vistaAnterior);
       this.cargando.set(false);
     }
   }
