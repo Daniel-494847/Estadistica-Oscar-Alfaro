@@ -199,12 +199,12 @@
             </div>
           </div>
           <div class="bg-white rounded-3 shadow-sm p-2 mb-3">
-            <ul class="nav nav-pills flex-wrap gap-1">
-              <li class="nav-item"><button class="nav-link" [class.active]="adminSeccion() === 'unidades'" (click)="adminSeccion.set('unidades')"><i class="bi bi-building me-1"></i>Unidades educativas</button></li>
-              <li class="nav-item"><button class="nav-link" [class.active]="adminSeccion() === 'configuracion'" (click)="adminSeccion.set('configuracion')"><i class="bi bi-sliders me-1"></i>Configuración</button></li>
-              <li class="nav-item"><button class="nav-link" [class.active]="adminSeccion() === 'areas'" (click)="adminSeccion.set('areas')"><i class="bi bi-journal-bookmark me-1"></i>Áreas</button></li>
-              <li class="nav-item"><button class="nav-link" [class.active]="adminSeccion() === 'cuadros'" (click)="adminSeccion.set('cuadros')"><i class="bi bi-table me-1"></i>Cuadros</button></li>
-            </ul>
+            <div class="d-flex flex-wrap gap-2">
+              <button type="button" class="btn btn-sm" [class.btn-primary]="adminSeccion() === 'unidades'" [class.btn-outline-primary]="adminSeccion() !== 'unidades'" (click)="adminSeccion.set('unidades')"><i class="bi bi-building me-1"></i>Unidades educativas</button>
+              <button type="button" class="btn btn-sm" [class.btn-primary]="adminSeccion() === 'configuracion'" [class.btn-outline-primary]="adminSeccion() !== 'configuracion'" (click)="adminSeccion.set('configuracion')"><i class="bi bi-sliders me-1"></i>Configuración</button>
+              <button type="button" class="btn btn-sm" [class.btn-primary]="adminSeccion() === 'areas'" [class.btn-outline-primary]="adminSeccion() !== 'areas'" (click)="adminSeccion.set('areas')"><i class="bi bi-journal-bookmark me-1"></i>Áreas</button>
+              <button type="button" class="btn btn-sm" [class.btn-primary]="adminSeccion() === 'cuadros'" [class.btn-outline-primary]="adminSeccion() !== 'cuadros'" (click)="adminSeccion.set('cuadros')"><i class="bi bi-table me-1"></i>Cuadros</button>
+            </div>
           </div>
 
           @if (adminSeccion() === 'unidades') {
