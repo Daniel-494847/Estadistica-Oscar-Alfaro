@@ -58,6 +58,7 @@ export function reprobadosDe(f: Fila | undefined): Reprobado[] {
 
 export const GRADOS = ['1ºA','1ºB','2ºA','2ºB','3ºA','3ºB','4ºA','4ºB','5ºA','5ºB','6ºA','6ºB'];
 export const TRIMESTRES = [1, 2, 3]; // los tres trimestres están habilitados
+export const PESOS_TRIMESTRE = [33, 34, 33] as const;
 export const gid = (g: string) => g.replace('º', ''); // id limpio para Firestore
 
 export const CAMPOS_NOMBRES = [
@@ -88,7 +89,7 @@ const vacio = (v: any) => v === '' || v == null;
 const pct = (a: any, b: any, k: number) => (n(b) > 0 ? Math.round((n(a) / n(b)) * k) + '%' : '');
 
 export function definir(tipo: Tipo, t: number, admin = false, areas: Area[] = AREAS_POR_DEFECTO) {
-  const k = t === 2 ? 34 : 33; // peso del trimestre (33+34+33 = 100)
+  const k = PESOS_TRIMESTRE[t - 1]; // peso del trimestre (33+34+33 = 100)
   const nombres = Object.fromEntries(areas.map(a => [a.id, a.nombre]));
   // Los grupos y el orden de las áreas salen de la configuración guardada por el administrador.
   const campos = CAMPOS_NOMBRES.map(nombre => ({

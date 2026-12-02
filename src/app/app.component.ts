@@ -1,5 +1,5 @@
 import { Component, ViewEncapsulation, computed, effect, signal } from '@angular/core';
-import { AREAS_POR_DEFECTO, Area, CAMPOS_NOMBRES, GRADOS, REPROBADOS_KEY, TRIMESTRES, Col, Fila, Reprobado, Tipo, calcular, definir, gid, lineas, reprobadosDe, totales } from './config';
+import { AREAS_POR_DEFECTO, Area, CAMPOS_NOMBRES, GRADOS, PESOS_TRIMESTRE, REPROBADOS_KEY, TRIMESTRES, Col, Fila, Reprobado, Tipo, calcular, definir, gid, lineas, reprobadosDe, totales } from './config';
 import { AuthService } from './auth.service';
 import { ExportService } from './export.service';
 import { COLECCION_DEFECTO, Colegio, FirebaseService, IDS_CUADRO, SLUG_DEFECTO, TipoExportacion } from './firebase.service';
@@ -97,7 +97,7 @@ interface VistaHoja {
               <div class="fs-1 text-danger"><i class="bi bi-file-earmark-pdf"></i></div>
               <span class="badge text-bg-danger rounded-pill">PDF</span>
             </div>
-            <div class="fw-bold fs-5 mt-2">Descargar PDF</div>
+            <div class="fw-bold fs-5 mt-2">Descargar PDF formularios</div>
             <div class="small mb-3">Elige un trimestre o descarga los tres.</div>
             <div class="menu-panel__pdf-controls">
               <div class="row g-2">
@@ -114,7 +114,7 @@ interface VistaHoja {
                 </div>
               </div>
               <button class="btn btn-danger w-100 mt-3 fw-bold" (click)="prepararPDF()" [disabled]="cargando()">
-                <i class="bi bi-file-earmark-pdf me-2"></i>{{ cargando() ? 'Abriendo...' : 'Descargar PDF' }}
+                <i class="bi bi-file-earmark-pdf me-2"></i>{{ cargando() ? 'Abriendo...' : 'Descargar PDF formularios' }}
               </button>
               <div class="small text-white-50 mt-2">Abre la vista previa. La descarga se realiza al presionar el botón de descarga.</div>
             </div>
@@ -137,9 +137,6 @@ interface VistaHoja {
               <div class="small text-muted mt-2">{{ informeMsg() }}</div>
             </div>
           </div></div>
-          <div class="col-md-6"><button class="btn menu-card w-100 p-4 text-start h-100" (click)="exportar()">
-            <div class="fs-1 text-success"><i class="bi bi-file-earmark-excel"></i></div><div class="fw-bold fs-5">Descargar Excel</div><div class="small">Libro con los 9 cuadros (1º, 2º y 3º trimestre) y hojas de reprobados.</div>
-          </button></div>
         </div>
       </section>
     }
@@ -772,6 +769,7 @@ interface VistaHoja {
     .temas .rot, .promedio .rot { height: 116px; } .promret .rot { height: 152px; }
     .temas .rot span, .promedio .rot span { width: 110px; } .promret .rot span { width: 144px; }
     .cuadro td.pc, .cuadro tr.tot td { font-weight: bold; } .cuadro tr.tot th, .cuadro tr.tot td { border-top: 3px double #000; }
+    .cuadro.promret td.pc { white-space: nowrap; overflow-wrap: normal; word-break: keep-all; font-size: 6pt; line-height: 1; }
     .pie { margin: 10px 0 0 40%; font-size: 11pt; } .caja { display: inline-block; min-width: 64px; text-align: center; border: 3px double #000; padding: 1px 6px; }
     .lugar { border: 0; background: transparent; font: inherit; font-weight: bold; width: 320px; margin-top: 6px; }
     /* Segunda hoja: lista nominal de reprobados por grado */
@@ -1400,7 +1398,12 @@ export class AppComponent {
       const conMedia = (v: number[]) => [...v, media(v)];
       const suma = (v: number[]) => v.reduce((a, b) => a + b, 0);
       const conSuma = (v: number[]) => [...v, suma(v)];
-      const tpct = conSuma(temas.map(x => num(x['t_pct'])));
+      const tpctTrimestres = temas.map(x => num(x['t_pct']));
+      const tpct = [...tpctTrimestres, suma(tpctTrimestres)];
+      const tpctNoAvanz = [
+        ...tpctTrimestres.map((avanzados, i) => Math.max(0, PESOS_TRIMESTRE[i] - avanzados)),
+        Math.max(0, 100 - tpct[3]),
+      ];
       const tprog = conSuma(temas.map(x => num(x['t_prog'])));
       const tavanz = conSuma(temas.map(x => num(x['t_avanz'])));
       const pp = conMedia(promret.map(x => num(x['t_pp'])));
@@ -1422,7 +1425,10 @@ export class AppComponent {
         `Aprobados ${Math.round(pp[i])}%`,
         `Retenidos ${Math.round(pr[i])}%`,
       ].join('\n')));
-      this.resumenTemas.set(porTrim(i => `Avanzados ${Math.round(tpct[i])}%`));
+      this.resumenTemas.set(porTrim(i => [
+        `Avanzados ${Math.round(tpct[i])}%`,
+        `No avanzados ${Math.round(tpctNoAvanz[i])}%`,
+      ].join('\n')));
       this.resumenPromedio.set(porTrim(i => `Promedio ${pro[i].toFixed(2)}`));
 
       const { Chart, registerables } = await import('chart.js');
@@ -1597,16 +1603,13 @@ export class AppComponent {
         const promPie = totalEst > 0 ? +(paprob[i] / totalEst * 100).toFixed(2) : 0;
         const retPie = totalEst > 0 ? +(pret[i] / totalEst * 100).toFixed(2) : 0;
         const avanz = tpct[i];
-        const totalTemas = tprog[i];
-        const avanzTemas = tavanz[i];
-        const pendTemas = Math.max(0, totalTemas - avanzTemas);
         const promedioPie = pro[i];
 
-        crearPastel('grafGeneral', ['Avanzados', 'No avanzados'], [avanz, +(100 - avanz).toFixed(2)],
+        crearPastel('grafGeneral', ['Avanzados', 'No avanzados'], [avanz, tpctNoAvanz[i]],
           ['#0d6efd', '#cfe2ff'], this.resumenGeneral());
         crearPastel('grafPromRet', ['Promovidos', 'Retenidos'], [promPie, retPie],
           ['#198754', '#dc3545'], this.resumenPromRet());
-        crearPastel('grafTemas', ['Avanzados', 'Pendientes'], [avanzTemas, pendTemas],
+        crearPastel('grafTemas', ['Avanzados', 'No avanzados'], [avanz, tpctNoAvanz[i]],
           ['#6610f2', '#e5dcfb'], this.resumenTemas());
         crearPastel('grafPromedios', ['Promedio', 'Complemento'], [promedioPie, +(100 - promedioPie).toFixed(2)],
           ['#fd7e14', '#ffe5cc'], this.resumenPromedio());
@@ -1648,7 +1651,10 @@ export class AppComponent {
         const dsTemas = [
           serie('Programados', tprog, '#0d6efd'),
           serie('Avanzados', tavanz, '#6610f2'),
-          ...(esBarra ? [] : [linea('% Avanzados', tpct, '#3a0ca3', { yAxisID: 'y1', borderDash: [5, 4] })]),
+          ...(esBarra ? [] : [
+            linea('% Avanzados', tpct, '#3a0ca3', { yAxisID: 'y1', borderDash: [5, 4] }),
+            linea('% No avanzados', tpctNoAvanz, '#495057', { yAxisID: 'y1', borderDash: [2, 4] }),
+          ]),
         ];
         const dsPromedios = esCombo
           ? [barra('Promedio general', pro, '#fd7e14'), linea('% Temas avanzados', tpct, '#6610f2', { yAxisID: 'y1', borderDash: [5, 4] })]

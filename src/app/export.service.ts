@@ -164,7 +164,7 @@ export class ExportService {
     if (tipo === 'promedio') pie.push(`PROMEDIO: ${tt['prom'] ?? ''}`);
     if (d?.lugar) pie.push(d.lugar);
 
-    const anchos = [11, ...cols.map(c => (c.titulo === '%' ? 9 : c.key === 'crit' ? 22 : 13))];
+    const anchos = [11, ...cols.map(c => (c.titulo === '%' ? 11 : c.key === 'crit' ? 22 : 13))];
     // Alturas calculadas para que ningún encabezado se salga de su celda.
     const largoArea = Math.max(0, ...df.campos.flatMap(c => c.areas.map(a => a.nombre.length)));
     const largoGrupo = Math.max(0, ...df.campos.map(c => c.nombre.length));
