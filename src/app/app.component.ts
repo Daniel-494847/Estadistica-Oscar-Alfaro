@@ -391,6 +391,8 @@ export class AppComponent {
     }
   }
 
+  abrirImportar() { document.getElementById('importJsonFile')?.click(); }
+
   async importarJson(e: Event) {
     const input = e.target as HTMLInputElement;
     const file = input.files?.[0];
