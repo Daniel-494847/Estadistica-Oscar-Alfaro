@@ -81,7 +81,7 @@ La imagen que se muestra al compartir el enlace es `src/iconolink.png` (180×180
   trimestre. Los registros antiguos de una fila por área se agrupan automáticamente al abrir el cuadro.
 - Si se actualiza la página (F5 / botón **Actualizar**) mientras está abierto un formulario, la URL mantiene
   `#/form/<cuadro>/<trimestre>/<grado>` y la app vuelve a ese mismo cuadro, trimestre y grado. El botón
-  **⟳ Cargar Datos** solo recarga los datos de Firestore sin regresar al menú.
+  **Cargar Datos** solo recarga los datos de Firestore sin regresar al menú.
 
 > Firestore no requiere crear colecciones manualmente: se crean al escribir el primer documento. Para inicializar o verificar la estructura se usan los scripts de abajo.
 
@@ -122,10 +122,10 @@ La imagen que se muestra al compartir el enlace es `src/iconolink.png` (180×180
 
 ## Descargas
 
-- **Fondo global y responsividad**: degradado moderno, textura de cuadrícula y brillos laterales aplicados a **todo el proyecto**. El menú usa un panel de cristal y los formularios un panel claro sobre ese fondo. En celular, selectores, tarjetas y botones usan columnas Bootstrap de ancho completo (`col-12`) y las tablas anchas se desplazan dentro de `.table-responsive` con la primera columna fija; el cuerpo de la página nunca sale del ancho del dispositivo. Los documentos generados conservan su diseño original.
+- **Interfaz con Bootstrap y responsividad**: toda la interfaz usa Bootstrap 5 (rejilla, tarjetas, botones, formularios, modales, avisos y utilidades) y Bootstrap JS se carga globalmente desde `angular.json`. El fondo azul profundo con cuadrícula y brillos laterales de la versión anterior se aplica a todas las vistas, incluidos formularios y administración. El menú principal usa una cabecera `bg-primary` y tarjetas Bootstrap. En celular, selectores, tarjetas y botones usan columnas de ancho completo (`col-12`) y las tablas anchas se desplazan dentro de `.table-responsive` con la primera columna fija; el cuerpo de la página nunca sale del ancho del dispositivo. Las hojas de los cuadros conservan su CSS propio para PDF, Excel e impresión.
 - **Menú → Descargar Excel**: genera `registro-estadistico.xlsx` con 12 hojas (9 cuadros + 3 de reprobados), con el mismo formato de la vista previa: títulos, encabezados combinados, texto vertical, bordes dobles, tipografía Cambria y configuración de impresión en papel Carta apaisado. Las dos imágenes del encabezado (escudo de la U.E. e icono) se incrustan en cada hoja; el icono se convierte a PNG para que Excel y el PDF lo muestren siempre. Cada hoja trae listo el tamaño Carta (`paperSize=1`), `orientation="landscape"`, `fitToPage="1"`, `fitToWidth="1"`, **`fitToHeight="1"`** (una sola página) y centrado horizontal; no hay que configurarlos al imprimir.
-- **Menú → Descargar PDF**: permite elegir el **cuadro** (Temas, Promedios o Promovidos/Retenidos) y el **trimestre**. El botón abre la vista previa; **no descarga nada automáticamente**. La vista previa muestra exactamente la selección: **una hoja por cada trimestre** cuando se elige *Todos (3 archivos)* o solo la hoja del trimestre elegido (por ejemplo, 2º). El botón **⬇ PDF** descarga lo mismo que se está viendo: el PDF del trimestre mostrado (con sus dos hojas si es *Promovidos y Retenidos*), o los tres PDF cuando se seleccionaron los tres. El botón **Descargar los 3 PDF** hace lo mismo en el caso de *Todos*. Se generan `cuadros-<cuadro>-1trim.pdf`, `-2trim.pdf` y `-3trim.pdf` en papel Carta apaisado: **cada trimestre se ajusta a una sola página** (escalando la hoja completa, sin dividirla), con sus dos páginas si es *Promovidos y Retenidos* (cuadro + reprobados).
-- **Menú → Descargar informe**: tarjeta **INFORME ESTADÍSTICO** con selector de trimestre y botón **⬇ Descargar informe Word**. Genera `informe-estadistico-<t>trim.docx` con cuadros y gráficos; si se descarga desde el menú, los gráficos se preparan automáticamente y la app vuelve al menú al terminar.
+- **Menú → Descargar PDF**: permite elegir el **cuadro** (Temas, Promedios o Promovidos/Retenidos) y el **trimestre**. El botón abre la vista previa; **no descarga nada automáticamente**. La vista previa muestra exactamente la selección: **una hoja por cada trimestre** cuando se elige *Todos (3 archivos)* o solo la hoja del trimestre elegido (por ejemplo, 2º). El botón **PDF** descarga lo mismo que se está viendo: el PDF del trimestre mostrado (con sus dos hojas si es *Promovidos y Retenidos*), o los tres PDF cuando se seleccionaron los tres. El botón **Descargar los 3 PDF** hace lo mismo en el caso de *Todos*. Se generan `cuadros-<cuadro>-1trim.pdf`, `-2trim.pdf` y `-3trim.pdf` en papel Carta apaisado: **cada trimestre se ajusta a una sola página** (escalando la hoja completa, sin dividirla), con sus dos páginas si es *Promovidos y Retenidos* (cuadro + reprobados).
+- **Menú → Descargar informe**: tarjeta **INFORME ESTADÍSTICO** con selector de trimestre y botón **Descargar informe Word**. Genera `informe-estadistico-<t>trim.docx` con cuadros y gráficos; si se descarga desde el menú, los gráficos se preparan automáticamente y la app vuelve al menú al terminar.
 - **Vista previa**: botones para descargar el PDF **del cuadro abierto**, además de Imprimir. El Excel solo se descarga desde el menú principal (**Descargar Excel**, libro con los 9 cuadros). En *Promovidos y Retenidos* se agrega una **segunda hoja** con el registro de reprobados agrupado por grado; esa hoja también se incluye en el PDF y en la impresión de cada trimestre.
 - **Excel**: en cada trimestre de *Promovidos y Retenidos*, inmediatamente después de la hoja del cuadro, se genera la hoja `REPROBADOS <t>º TRIM` con el listado separado por grados y una columna por área (la descarga general pasa a tener 12 hojas; la de un solo cuadro, 2).
 - **Registro de derivados y descargas**: al guardar se recalculan `consolidado-anual`, `estadisticas` y `graficos`; cada PDF, Excel o Word generado deja un documento con fecha y nombre en `exportaciones/<pdf|excel|word>`.
@@ -180,6 +180,34 @@ El documento se genera con `docx`, cargado bajo demanda al descargar el informe.
 
 Los gráficos se generan con `chart.js`, cargado bajo demanda al abrir la sección.
 
+## Estructura del proyecto
+
+El código de la aplicación está organizado por responsabilidad dentro de `src/app`:
+
+```text
+src/app/
+├── app.component.ts        Componente raíz (estado, navegación y orquestación)
+├── app.component.html      Plantilla de la interfaz
+├── app.component.css       Estilos de la interfaz e impresión
+└── core/
+    ├── data/
+    │   └── imagenes.ts     Escudo e icono incrustados (data URI)
+    ├── models/
+    │   ├── config.ts       Tipos, áreas, columnas y fórmulas de los cuadros
+    │   ├── graficos.ts     Tipos de gráfico disponibles
+    │   └── vista-hoja.ts   Modelo de una hoja de la vista previa
+    ├── services/
+    │   ├── auth.service.ts      Sesión del administrador (Firebase Auth)
+    │   ├── firebase.service.ts  Lectura/escritura en Firestore
+    │   ├── export.service.ts    Excel con formato de la vista previa
+    │   ├── pdf.service.ts       Generación de PDF (html2canvas + jsPDF)
+    │   └── informe.service.ts   Informe Word (docx)
+    └── utils/
+        └── archivos.ts     Descargas de archivos y reducción de imágenes
+```
+
+Los scripts de mantenimiento de Firestore se mantienen en `scripts/`.
+
 ## Scripts
 
 | Comando | Descripción |
@@ -196,12 +224,17 @@ Los gráficos se generan con `chart.js`, cargado bajo demanda al abrir la secci�
 
 ## Archivos
 
-- `src/app/config.ts`: áreas, columnas y fórmulas de los 3 cuadros.
-- `src/app/auth.service.ts`: sesión del administrador con Firebase Auth.
-- `src/app/app.component.ts`: menú, formulario por grado, vista previa/impresión, descargas y gráficos estadísticos.
-- `src/app/export.service.ts`: generación del Excel con el formato de la vista previa y impresión en Carta.
-- `src/app/firebase.service.ts`: leer y guardar en Firestore.
-- `src/app/imagenes.ts`: escudo de la U.E. e icono del encabezado.
+- `src/app/app.component.ts`: estado, navegación y orquestación del menú, formulario por grado, vista previa/impresión, descargas y gráficos estadísticos.
+- `src/app/app.component.html` / `app.component.css`: plantilla y estilos de la interfaz.
+- `src/app/core/models/config.ts`: áreas, columnas y fórmulas de los 3 cuadros.
+- `src/app/core/models/graficos.ts` / `vista-hoja.ts`: tipos de gráfico y modelo de hoja de la vista previa.
+- `src/app/core/services/auth.service.ts`: sesión del administrador con Firebase Auth.
+- `src/app/core/services/firebase.service.ts`: leer y guardar en Firestore.
+- `src/app/core/services/export.service.ts`: generación del Excel con el formato de la vista previa y impresión en Carta.
+- `src/app/core/services/pdf.service.ts`: generación de PDF de la vista previa.
+- `src/app/core/services/informe.service.ts`: informe estadístico en Word.
+- `src/app/core/data/imagenes.ts`: escudo de la U.E. e icono del encabezado.
+- `src/app/core/utils/archivos.ts`: descargas de archivos y reducción de escudos.
 - `scripts/firestore-structure.mjs`: rutas y subcolecciones compartidas por los scripts.
 - `scripts/init-firestore.mjs` / `scripts/verify-firestore.mjs`: inicialización y verificación de la estructura.
 - `scripts/datos-iniciales.json`: datos de los 9 documentos importados a Firestore.
@@ -214,6 +247,8 @@ Cada cambio funcional o visual debe documentarse aquí con la fecha y la secció
 
 | Fecha | Adecuación | Detalle |
 | --- | --- | --- |
+| 2026-12-02 | Organización en carpetas | Se separaron la plantilla (`app.component.html`) y los estilos (`app.component.css`) del componente y se agrupó el código en `core/models`, `core/services`, `core/data` y `core/utils`. Se extrajeron `PdfService`, `InformeService` y utilidades de archivos. Sin cambios funcionales. |
+| 2026-12-02 | Interfaz con Bootstrap | Se migraron el menú, las tarjetas, el modal de guardado y los avisos flotantes a componentes/utilidades de Bootstrap 5, y se cargó Bootstrap JS globalmente desde `angular.json`. El fondo azul cuadriculado de la versión anterior se aplica a todas las vistas, incluidos formularios y administración. El formato propio de las hojas para PDF, Excel e impresión se conserva. |
 | 2026-11-30 | Excel solo desde el menú | Se eliminó el botón **⬇ Excel** de la vista previa y su método `exportarActual()`; queda únicamente **Descargar Excel** (libro con los 9 cuadros) en el menú principal. |
 | 2026-11-30 | Informe desde el menú | Nueva tarjeta **Descargar informe** en el menú principal con selector de trimestre; al descargar se preparan los gráficos automáticamente y se regresa al menú. |
 | 2026-11-30 | Un trimestre = una página | El PDF escala cada `.hoja` para que quepa completa en una sola página Carta apaisado (antes se podía partir en varias); la impresión del navegador también evita dividirla. |

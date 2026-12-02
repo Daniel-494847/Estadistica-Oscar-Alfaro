@@ -1,6 +1,6 @@
 import { Injectable } from '@angular/core';
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
-import { AREAS_POR_DEFECTO, Area, GRADOS, Tipo, calcular, definir, gid, lineas, reprobadosDe, totales } from './config';
+import { AREAS_POR_DEFECTO, Area, GRADOS, Tipo, calcular, definir, gid, lineas, reprobadosDe, totales } from '../models/config';
 
 type Doc = { datos?: Record<string, any>; gestion?: string; lugar?: string } | null | undefined;
 

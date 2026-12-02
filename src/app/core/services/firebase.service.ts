@@ -2,7 +2,7 @@ import { Injectable } from '@angular/core';
 import { initializeApp } from 'firebase/app';
 import { getAnalytics } from 'firebase/analytics';
 import { getFirestore, doc, getDoc, getDocs, setDoc, writeBatch, deleteField, collection } from 'firebase/firestore';
-import { AREAS_POR_DEFECTO, Area, Tipo, TRIMESTRES } from './config';
+import { AREAS_POR_DEFECTO, Area, Tipo, TRIMESTRES } from '../models/config';
 
 // Datos del proyecto Firebase (Firebase Console > Configuración del proyecto > Tus apps)
 const firebaseConfig = {
