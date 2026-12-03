@@ -504,7 +504,7 @@
             </button>
           }
         }
-        <button class="btn btn-outline-primary btn-sm" (click)="window.print()"><i class="bi bi-printer me-1"></i>Imprimir</button>
+        <button class="btn btn-outline-primary btn-sm" (click)="imprimirPDF()" [disabled]="cargando()"><i class="bi bi-printer me-1"></i>Imprimir</button>
       </div>
       <div class="d-flex gap-2 align-items-center flex-wrap mt-2">
         <label class="small mb-0">Gestión <input class="form-control form-control-sm d-inline-block w-auto" size="4" [value]="gestion()" (input)="gestion.set($any($event.target).value)"></label>

@@ -5,13 +5,30 @@ type PdfLibs = {
   jsPDF: typeof import('jspdf').jsPDF;
 };
 
+type PaginaPdf = { canvas: HTMLCanvasElement; anchoMM: number; altoMM: number };
+
+type Preparacion = {
+  libs: PdfLibs;
+  paginas: PaginaPdf[];
+  ancho: number; // área imprimible (mm)
+  alto: number;
+};
+
 /**
  * Genera los PDF de la vista previa capturando cada `.hoja` con html2canvas.
  * Cada trimestre se ajusta a una sola página Carta apaisada y se mantiene por
  * debajo de 1 MB eligiendo la mejor combinación de resolución/calidad.
+ *
+ * La impresión usa exactamente la misma preparación de páginas (Carta
+ * apaisada, márgenes de 8 mm y la misma escala/centrado) para que el resultado
+ * en papel coincida con el PDF descargado, sin depender del tamaño de papel ni
+ * del zoom configurados en el navegador.
  */
 @Injectable({ providedIn: 'root' })
 export class PdfService {
+  private readonly opciones = { orientation: 'landscape', unit: 'mm', format: 'letter', compress: true } as const;
+  private readonly margen = 8;
+
   private async cargarLibs(): Promise<PdfLibs> {
     const [{ default: html2canvas }, { jsPDF }] = await Promise.all([
       import('html2canvas'),
@@ -20,17 +37,16 @@ export class PdfService {
     return { html2canvas, jsPDF };
   }
 
-  async generar(nombreArchivo: string, seleccionadas?: HTMLElement[]) {
+  /** Captura las hojas y calcula su colocación dentro de la página Carta. */
+  private async preparar(seleccionadas?: HTMLElement[]): Promise<Preparacion> {
     const libs = await this.cargarLibs();
     const hojas = seleccionadas?.length ? seleccionadas : [...document.querySelectorAll<HTMLElement>('.hoja')];
     if (!hojas.length) throw new Error('No se encontró la vista previa');
 
-    const opciones = { orientation: 'landscape', unit: 'mm', format: 'letter', compress: true } as const;
-    const medidas = new libs.jsPDF(opciones);
-    const margen = 8;
-    const ancho = medidas.internal.pageSize.getWidth() - margen * 2;
-    const altoPagina = medidas.internal.pageSize.getHeight() - margen * 2;
-    const paginas: { canvas: HTMLCanvasElement; anchoMM: number; altoMM: number }[] = [];
+    const medidas = new libs.jsPDF(this.opciones);
+    const ancho = medidas.internal.pageSize.getWidth() - this.margen * 2;
+    const alto = medidas.internal.pageSize.getHeight() - this.margen * 2;
+    const paginas: PaginaPdf[] = [];
 
     for (const hoja of hojas) {
       // Se captura una copia con el ancho de escritorio para que en el celular
@@ -70,13 +86,32 @@ export class PdfService {
 
       // Un trimestre = una sola página. Se escala la hoja completa para que quepa
       // en el área imprimible (sin recortarla ni repartirla entre varias páginas).
-      const escala = Math.min(ancho / canvas.width, altoPagina / canvas.height);
+      const escala = Math.min(ancho / canvas.width, alto / canvas.height);
       paginas.push({
         canvas,
         anchoMM: canvas.width * escala,
         altoMM: canvas.height * escala,
       });
     }
+
+    return { libs, paginas, ancho, alto };
+  }
+
+  /** Construye el documento con las imágenes ya codificadas. */
+  private construir(libs: PdfLibs, paginas: PaginaPdf[], imagenes: string[], ancho: number, alto: number) {
+    const doc = new libs.jsPDF(this.opciones);
+    imagenes.forEach((url, i) => {
+      if (i) doc.addPage();
+      const hoja = paginas[i];
+      const x = this.margen + (ancho - hoja.anchoMM) / 2;
+      const y = this.margen + (alto - hoja.altoMM) / 2;
+      doc.addImage(url, 'JPEG', x, y, hoja.anchoMM, hoja.altoMM, undefined, 'FAST');
+    });
+    return doc;
+  }
+
+  async generar(nombreArchivo: string, seleccionadas?: HTMLElement[]) {
+    const { libs, paginas, ancho, alto } = await this.preparar(seleccionadas);
 
     // JPEG a alta calidad mantiene nítidas las letras y los gráficos; PNG inflaba
     // cada página varios cientos de KB. Se elige la mejor combinación que quede
@@ -119,22 +154,14 @@ export class PdfService {
       urls: paginas.map(p => reducir(p.canvas, 0.7).toDataURL('image/jpeg', 0.6)),
     }).urls;
 
-    const construir = (imagenes: string[]) => {
-      const doc = new libs.jsPDF(opciones);
-      imagenes.forEach((url, i) => {
-        if (i) doc.addPage();
-        const hoja = paginas[i];
-        const x = margen + (ancho - hoja.anchoMM) / 2;
-        const y = margen + (altoPagina - hoja.altoMM) / 2;
-        doc.addImage(url, 'JPEG', x, y, hoja.anchoMM, hoja.altoMM, undefined, 'FAST');
-      });
-      return doc;
-    };
-
-    let blob = construir(urls).output('blob');
+    let blob = this.construir(libs, paginas, urls, ancho, alto).output('blob');
     if (blob.size > 1_000_000) {
       // Último recurso: solo si aun así supera el límite, baja un poco más la resolución.
-      blob = construir(paginas.map(p => reducir(p.canvas, 0.65).toDataURL('image/jpeg', 0.6))).output('blob');
+      blob = this.construir(
+        libs, paginas,
+        paginas.map(p => reducir(p.canvas, 0.65).toDataURL('image/jpeg', 0.6)),
+        ancho, alto,
+      ).output('blob');
     }
 
     const url = URL.createObjectURL(blob);
@@ -145,5 +172,58 @@ export class PdfService {
     enlace.click();
     enlace.remove();
     setTimeout(() => URL.revokeObjectURL(url), 2000);
+  }
+
+  /**
+   * Imprime las mismas páginas del PDF en un iframe oculto. Se fija el papel
+   * Carta apaisada y un margen de 8 mm, y cada hoja conserva el ancho/alto en
+   * milímetros con el que se dibujó en el PDF, de modo que la impresión sale
+   * idéntica a la descarga.
+   */
+  async imprimir(seleccionadas?: HTMLElement[]) {
+    const { paginas, ancho, alto } = await this.preparar(seleccionadas);
+    this.imprimirPaginas(paginas, ancho, alto);
+  }
+
+  private imprimirPaginas(paginas: PaginaPdf[], ancho: number, alto: number) {
+    const cuerpo = paginas.map(p => {
+      // Alta calidad para papel; el PDF puede bajar la resolución para el límite
+      // de 1 MB, pero la geometría (tamaño y posición) es la misma.
+      const url = p.canvas.toDataURL('image/jpeg', 0.95);
+      return `<div class="hoja"><img src="${url}" style="width:${p.anchoMM}mm;height:${p.altoMM}mm" alt=""></div>`;
+    }).join('');
+
+    const html = `<!doctype html><html><head><meta charset="utf-8"><title>Vista previa</title>
+<style>
+  @page { size: letter landscape; margin: ${this.margen}mm; }
+  html, body { margin: 0; padding: 0; background: #fff; }
+  .hoja { width: ${ancho}mm; height: ${alto}mm; display: flex; align-items: center; justify-content: center;
+          overflow: hidden; page-break-after: always; break-after: page; }
+  .hoja:last-child { page-break-after: auto; break-after: auto; }
+  img { display: block; }
+</style></head><body>${cuerpo}</body></html>`;
+
+    const iframe = document.createElement('iframe');
+    iframe.style.cssText = 'position:fixed;left:-10000px;top:0;width:1200px;height:800px;border:0;';
+    iframe.setAttribute('aria-hidden', 'true');
+    document.body.appendChild(iframe);
+
+    const win = iframe.contentWindow;
+    if (!win) { iframe.remove(); throw new Error('No se pudo preparar la impresión'); }
+
+    const limpiar = () => setTimeout(() => iframe.remove(), 1000);
+    win.addEventListener('afterprint', limpiar);
+
+    iframe.onload = () => {
+      // Pequeña espera para que el navegador decodifique las imágenes.
+      setTimeout(() => {
+        win.focus();
+        win.print();
+        // Respaldo por si el navegador no dispara `afterprint`.
+        setTimeout(() => { if (iframe.isConnected) iframe.remove(); }, 60_000);
+      }, 200);
+    };
+
+    iframe.srcdoc = html;
   }
 }

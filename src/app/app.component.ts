@@ -36,7 +36,7 @@ export class AppComponent {
   trim = signal(1); // 1º, 2º y 3º trimestre disponibles
   grado = signal('1ºA');
   gestion = signal('2026');
-  lugar = signal('Bermejo, 08 de mayo de 2026');
+  lugar = signal(this.lugarPorDefecto());
   datos = signal<Record<string, Fila | undefined>>({}); // todos los grados del cuadro abierto
   msg = signal(''); cargando = signal(false); guardado = signal(false);
   toast = signal(''); private toastTimer: any;
@@ -1004,6 +1004,15 @@ export class AppComponent {
 
   otro() { this.guardado.set(false); this.grado.set(this.grados[(this.grados.indexOf(this.grado()) + 1) % 12]); }
 
+  /** Fecha del sistema para el pie de los cuadros; el usuario puede editarla. */
+  private lugarPorDefecto() {
+    const meses = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio',
+      'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+    const hoy = new Date();
+    const dia = String(hoy.getDate()).padStart(2, '0');
+    return `Bermejo, ${dia} de ${meses[hoy.getMonth()]} de ${hoy.getFullYear()}`;
+  }
+
   private idDe = (tipo: Tipo, t: number) => `${tipo}_${t}`;
   private id = () => this.idDe(this.tipo(), this.trim());
   async cargar(autoGrado = false) {
@@ -1013,7 +1022,7 @@ export class AppComponent {
       const datos: Record<string, Fila | undefined> = d?.['datos'] ?? {};
       this.datos.set(datos);
       if (d?.['gestion']) this.gestion.set(d['gestion']);
-      if (d?.['lugar']) this.lugar.set(d['lugar']);
+      this.lugar.set(d?.['lugar'] || this.lugarPorDefecto());
       // Si el grado actual no tiene datos, mostrar el primero que sí los tenga
       if (autoGrado && !this.conDatos(datos, this.grado())) {
         const anterior = this.grado();
@@ -1123,6 +1132,23 @@ export class AppComponent {
     this.cargando.set(false);
   }
 
+  // Impresión con la misma configuración que el PDF: Carta apaisada, 8 mm de
+  // margen y la misma escala/centrado, sin depender del navegador.
+  async imprimirPDF() {
+    this.cargando.set(true); this.msg.set('Preparando impresión...');
+    try {
+      const hojas = this.pdfPreparado() && this.pdfTrim() === 0
+        ? [...document.querySelectorAll<HTMLElement>('.hoja')]
+        : this.hojasDe(this.trim());
+      await this.pdf.imprimir(hojas);
+      this.msg.set('Abriendo diálogo de impresión...');
+    } catch (e) {
+      console.error(e);
+      this.msg.set('No se pudo imprimir');
+    }
+    this.cargando.set(false);
+  }
+
   // El menú solo prepara la vista previa; la descarga siempre la inicia el usuario
   async prepararPDF() {
     this.cargando.set(true); this.msg.set('Abriendo vista previa...');
@@ -1136,7 +1162,7 @@ export class AppComponent {
         // Gestión y lugar son comunes a los tres trimestres del cuadro.
         if (t === trims[0]) {
           if (d?.['gestion']) this.gestion.set(d['gestion']);
-          if (d?.['lugar']) this.lugar.set(d['lugar']);
+          this.lugar.set(d?.['lugar'] || this.lugarPorDefecto());
         }
       }
       this.pdfDatos.set(porTrimestre);
