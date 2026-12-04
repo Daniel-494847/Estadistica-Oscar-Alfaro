@@ -175,6 +175,113 @@ export function totales(cols: Col[], filas: Fila[]): Fila {
   return m;
 }
 
+/** Datos guardados de un cuadro, por trimestre y por grado (documento `datos`). */
+export type DatosPorTrimestre = Record<number, Record<string, Fila | undefined>>;
+
+export interface ResumenAnualArea {
+  id: string;
+  nombre: string;
+  promedio: number | '';
+  programados: number;
+  avanzados: number;
+  /** Porcentaje anual ponderado (33 + 34 + 33), igual que en los gráficos. */
+  pctAvanzados: number;
+  pctNoAvanzados: number;
+}
+
+export interface ResumenAnual {
+  areas: ResumenAnualArea[];
+  total: {
+    promedio: number | '';
+    programados: number;
+    avanzados: number;
+    pctAvanzados: number;
+    pctNoAvanzados: number;
+  };
+}
+
+/**
+ * Resumen anual por área: promedio de los tres trimestres y porcentaje de temas
+ * avanzados/no avanzados calculado con los mismos pesos que los gráficos
+ * (33 + 34 + 33 = 100).
+ */
+export function calcularResumenAnual(
+  temas: DatosPorTrimestre,
+  promedio: DatosPorTrimestre,
+  areas: Area[] = AREAS_POR_DEFECTO,
+  grados: string[] = GRADOS,
+): ResumenAnual {
+  const media = (valores: number[]): number | '' =>
+    valores.length ? +(valores.reduce((a, b) => a + b, 0) / valores.length).toFixed(2) : '';
+
+  const notasDeArea = (t: number, a: Area) => grados
+    .map(g => promedio[t]?.[gid(g)]?.[a.id])
+    .filter(v => !vacio(v) && isFinite(+v))
+    .map(v => +v);
+
+  const promedioAnualDeArea = (a: Area) => media(
+    TRIMESTRES.map(t => media(notasDeArea(t, a))).filter(v => v !== '') as number[],
+  );
+
+  // Suma de una métrica de temas en un trimestre (todos los grados).
+  const sumaTemas = (t: number, fn: (f: Fila) => number) =>
+    grados.reduce((s, g) => s + fn(temas[t]?.[gid(g)] ?? {}), 0);
+
+  // Porcentaje anual ponderado de una métrica: cada trimestre aporta 33, 34 o 33.
+  const porcentajesAnuales = (programados: (t: number) => number, avanzados: (t: number) => number) => {
+    let pctAvanzados = 0;
+    let pctNoAvanzados = 0;
+    TRIMESTRES.forEach((t, i) => {
+      const prog = programados(t);
+      const avanz = avanzados(t);
+      const pct = prog > 0 ? Math.round((avanz / prog) * PESOS_TRIMESTRE[i]) : 0;
+      pctAvanzados += pct;
+      pctNoAvanzados += Math.max(0, PESOS_TRIMESTRE[i] - pct);
+    });
+    return { pctAvanzados, pctNoAvanzados };
+  };
+
+  const filas = areas.map(a => {
+    const programados = TRIMESTRES.reduce((s, t) => s + sumaTemas(t, f => n(f[a.id + '_prog'])), 0);
+    const avanzados = TRIMESTRES.reduce((s, t) => s + sumaTemas(t, f => n(f[a.id + '_avanz'])), 0);
+    const { pctAvanzados, pctNoAvanzados } = porcentajesAnuales(
+      t => sumaTemas(t, f => n(f[a.id + '_prog'])),
+      t => sumaTemas(t, f => n(f[a.id + '_avanz'])),
+    );
+    return { id: a.id, nombre: a.nombre, promedio: promedioAnualDeArea(a), programados, avanzados, pctAvanzados, pctNoAvanzados };
+  });
+
+  const promedioGeneral = media(
+    TRIMESTRES.map(t => media(grados
+      .map(g => {
+        // El documento guarda las notas por área; el promedio del grado se calcula
+        // igual que en el cuadro (sin el redondeo que se muestra en pantalla).
+        const f = promedio[t]?.[gid(g)] ?? {};
+        return media(areas
+          .map(a => f[a.id])
+          .filter(v => !vacio(v) && isFinite(+v))
+          .map(v => +v));
+      })
+      .filter(v => v !== '') as number[]))
+      .filter(v => v !== '') as number[],
+  );
+  const { pctAvanzados, pctNoAvanzados } = porcentajesAnuales(
+    t => sumaTemas(t, f => areas.reduce((s, a) => s + n(f[a.id + '_prog']), 0)),
+    t => sumaTemas(t, f => areas.reduce((s, a) => s + n(f[a.id + '_avanz']), 0)),
+  );
+
+  return {
+    areas: filas,
+    total: {
+      promedio: promedioGeneral,
+      programados: filas.reduce((s, f) => s + f.programados, 0),
+      avanzados: filas.reduce((s, f) => s + f.avanzados, 0),
+      pctAvanzados,
+      pctNoAvanzados,
+    },
+  };
+}
+
 const ORD = ['PRIMER', 'SEGUNDO', 'TERCER'];
 export function lineas(tipo: Tipo, t: number, gestion: string, ue = 'OSCAR ALFARO'): string[] {
   const o = ORD[t - 1];

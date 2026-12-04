@@ -1,5 +1,5 @@
 import { Component, ViewEncapsulation, computed, effect, signal } from '@angular/core';
-import { AREAS_POR_DEFECTO, Area, CAMPOS_NOMBRES, GRADOS, PESOS_TRIMESTRE, REPROBADOS_KEY, TRIMESTRES, Col, Fila, Reprobado, Tipo, calcular, definir, gid, lineas, reprobadosDe, totales } from './core/models/config';
+import { AREAS_POR_DEFECTO, Area, CAMPOS_NOMBRES, DatosPorTrimestre, GRADOS, PESOS_TRIMESTRE, REPROBADOS_KEY, ResumenAnual, TRIMESTRES, Col, Fila, Reprobado, Tipo, calcular, calcularResumenAnual, definir, gid, lineas, reprobadosDe, totales } from './core/models/config';
 import { AuthService } from './core/services/auth.service';
 import { ExportService } from './core/services/export.service';
 import { COLECCION_DEFECTO, Colegio, FirebaseService, IDS_CUADRO, SLUG_DEFECTO, TipoExportacion } from './core/services/firebase.service';
@@ -43,6 +43,9 @@ export class AppComponent {
   modalGuardado = signal(false); private modalGuardadoTimer: any;
   informeTrim = signal(1); generandoInforme = signal(false); informeMsg = signal('');
   pdfTipo = signal<Tipo>('temas'); pdfTrim = signal(0); pdfPreparado = signal(false); // 0 = todos los trimestres
+  pdfResumen = signal(false); // incluir la hoja de resumen anual en la vista previa/PDF
+  resumenAnual = signal<ResumenAnual | null>(null);
+  generandoResumen = signal(false); pdfResumenMsg = signal(''); // descarga independiente del resumen anual
   pdfHojas = signal<number[]>([]); // trimestres mostrados en la vista previa del menú
   pdfDatos = signal<Record<number, Record<string, Fila | undefined>>>({}); // datos leídos por trimestre
   correo = signal(''); clave = signal(''); // formulario de acceso administrador
@@ -185,6 +188,7 @@ export class AppComponent {
     this.pdfPreparado.set(false);
     this.pdfHojas.set([]);
     this.pdfDatos.set({});
+    this.resumenAnual.set(null);
     this.tipo.set(t);
     this.guardado.set(false);
     this.vista.set('form');
@@ -195,7 +199,7 @@ export class AppComponent {
 
   /** Vista previa desde el formulario: solo el cuadro y trimestre abiertos. */
   prepararVistaForm() {
-    this.pdfHojas.set([]); this.pdfDatos.set({}); this.pdfPreparado.set(false);
+    this.pdfHojas.set([]); this.pdfDatos.set({}); this.pdfPreparado.set(false); this.resumenAnual.set(null);
     this.vista.set('previa');
   }
 
@@ -499,7 +503,7 @@ export class AppComponent {
     }
   }
 
-  salir() { this.charts.forEach(c => c.destroy()); this.charts = []; this.pdfPreparado.set(false); this.pdfHojas.set([]); this.pdfDatos.set({}); this.vista.set('menu'); }
+  salir() { this.charts.forEach(c => c.destroy()); this.charts = []; this.pdfPreparado.set(false); this.pdfHojas.set([]); this.pdfDatos.set({}); this.resumenAnual.set(null); this.vista.set('menu'); }
 
   // Agregados a nivel de Unidad Educativa (los 12 grados) para cada trimestre
   private async obtenerAgregados() {
@@ -1117,15 +1121,48 @@ export class AppComponent {
     return [...document.querySelectorAll<HTMLElement>(`.hoja[data-trim="${t}"]`)];
   }
 
+  /** Hoja del resumen anual (se genera al marcar la opción en el menú de PDF). */
+  private hojaResumenAnual() {
+    return document.querySelector<HTMLElement>('.hoja[data-resumen="anual"]');
+  }
+
+  /** Lee los datos de un cuadro para los tres trimestres. */
+  private async datosPorTrimestre(tipo: Tipo): Promise<DatosPorTrimestre> {
+    const datos: DatosPorTrimestre = {};
+    for (const t of TRIMESTRES) {
+      const d = await this.fb.leer(this.idDe(tipo, t), this.coleccion()).catch(() => null);
+      datos[t] = d?.['datos'] ?? {};
+    }
+    return datos;
+  }
+
+  /** Carga los tres trimestres de temas y promedios y calcula el resumen anual. */
+  private async cargarResumenAnual(): Promise<ResumenAnual> {
+    const [temas, promedio, primerTemas] = await Promise.all([
+      this.datosPorTrimestre('temas'),
+      this.datosPorTrimestre('promedio'),
+      this.fb.leer(this.idDe('temas', TRIMESTRES[0]), this.coleccion()).catch(() => null),
+    ]);
+    if (primerTemas?.['gestion']) this.gestion.set(primerTemas['gestion']);
+    this.lugar.set(this.lugarPorDefecto());
+    return calcularResumenAnual(temas, promedio, this.areasCfg());
+  }
+
   // PDF de exactamente lo que muestra la vista previa: un trimestre o los tres
   async descargarPDF() {
     if (this.pdfPreparado() && this.pdfTrim() === 0) { await this.descargarPDFs(); return; }
     this.cargando.set(true); this.msg.set('Generando PDF...');
     try {
-      const nombre = this.nombreArchivo('pdf');
-      await this.pdf.generar(nombre, this.hojasDe(this.trim()));
+      const conResumen = !!this.resumenAnual();
+      const nombre = conResumen
+        ? `cuadros-${this.tipo()}-${this.trim()}trim-resumen-anual.pdf`
+        : this.nombreArchivo('pdf');
+      const hojas = [...this.hojasDe(this.trim())];
+      const resumen = this.hojaResumenAnual();
+      if (resumen) hojas.push(resumen);
+      await this.pdf.generar(nombre, hojas);
       this.registrarDescarga('pdf', nombre);
-      this.msg.set('PDF descargado');
+      this.msg.set(conResumen ? 'PDF con resumen anual descargado' : 'PDF descargado');
     } catch (e) {
       console.error(e);
       this.msg.set('No se pudo generar el PDF');
@@ -1141,6 +1178,8 @@ export class AppComponent {
       const hojas = this.pdfPreparado() && this.pdfTrim() === 0
         ? [...document.querySelectorAll<HTMLElement>('.hoja')]
         : this.hojasDe(this.trim());
+      const resumen = this.hojaResumenAnual();
+      if (resumen && !hojas.includes(resumen)) hojas.push(resumen);
       await this.pdf.imprimir(hojas);
       this.msg.set('Abriendo diálogo de impresión...');
     } catch (e) {
@@ -1171,11 +1210,19 @@ export class AppComponent {
       this.pdfHojas.set(trims);
       this.trim.set(trims[0]);
       this.datos.set(porTrimestre[trims[0]]);
+      // El resumen anual usa los tres trimestres, aunque se haya elegido uno solo.
+      if (this.pdfResumen()) {
+        this.msg.set('Calculando resumen anual...');
+        this.resumenAnual.set(await this.cargarResumenAnual());
+      } else {
+        this.resumenAnual.set(null);
+      }
       this.pdfPreparado.set(true);
       this.vista.set('previa');
+      const conResumen = !!this.resumenAnual();
       this.msg.set(trims.length > 1
-        ? `Vista previa de los ${trims.length} trimestres lista. Presione «⬇ PDF» para descargarlos.`
-        : `Vista previa lista. Presione «⬇ PDF» para descargar el ${trims[0]}º trimestre.`);
+        ? `Vista previa de los ${trims.length} trimestres${conResumen ? ' y el resumen anual' : ''} lista. Presione «⬇ PDF» para descargar.`
+        : `Vista previa${conResumen ? ' con resumen anual' : ''} lista. Presione «⬇ PDF» para descargar el ${trims[0]}º trimestre.`);
     } catch (e) {
       console.error(e);
       this.msg.set('No se pudo abrir la vista previa');
@@ -1196,12 +1243,68 @@ export class AppComponent {
         this.registrarDescarga('pdf', nombre, { trimestre: t, cuadro: this.tipo() });
         await new Promise(r => setTimeout(r, 350)); // espacio entre descargas
       }
-      this.msg.set(`${trims.length} PDF descargados`);
+      // El resumen anual es común a los tres trimestres: se descarga aparte para
+      // mantener nítidos los formularios (cada PDF conserva su límite de tamaño).
+      const resumen = this.hojaResumenAnual();
+      if (resumen) {
+        this.msg.set('Generando resumen anual...');
+        const nombre = `cuadros-${this.tipo()}-resumen-anual.pdf`;
+        await this.pdf.generar(nombre, [resumen]);
+        this.registrarDescarga('pdf', nombre, { trimestre: 0, cuadro: this.tipo(), resumenAnual: true });
+        await new Promise(r => setTimeout(r, 350));
+      }
+      this.msg.set(resumen ? `${trims.length} PDF y resumen anual descargados` : `${trims.length} PDF descargados`);
     } catch (e) {
       console.error(e);
       this.msg.set('No se pudieron generar los PDF');
     } finally {
       this.cargando.set(false);
     }
+  }
+
+  /** Botón independiente del menú: descarga únicamente el resumen anual. */
+  async descargarResumenAnualSeparado() {
+    if (this.generandoResumen()) return;
+    this.generandoResumen.set(true); this.pdfResumenMsg.set('Generando resumen anual...');
+    try {
+      this.resumenAnual.set(await this.cargarResumenAnual());
+      // Espera a que Angular dibuje la hoja (aunque esté fuera de pantalla).
+      await new Promise<void>(r => requestAnimationFrame(() => requestAnimationFrame(() => r())));
+      const resumen = this.hojaResumenAnual();
+      if (!resumen) throw new Error('No se encontró la hoja del resumen anual');
+      const nombre = 'cuadros-resumen-anual.pdf';
+      await this.pdf.generar(nombre, [resumen]);
+      this.registrarDescarga('pdf', nombre, { trimestre: 0, cuadro: this.tipo(), resumenAnual: true });
+      this.pdfResumenMsg.set('Resumen anual descargado');
+      this.mostrarToast('Resumen anual descargado');
+    } catch (e) {
+      console.error(e);
+      this.pdfResumenMsg.set('No se pudo generar el resumen anual');
+    } finally {
+      if (this.vista() !== 'previa') this.resumenAnual.set(null);
+      this.generandoResumen.set(false);
+    }
+  }
+
+  /** Descarga solo la hoja de resumen anual. */
+  async descargarSoloResumen() {
+    const resumen = this.hojaResumenAnual();
+    if (!resumen) return;
+    this.cargando.set(true); this.msg.set('Generando resumen anual...');
+    try {
+      const nombre = `cuadros-${this.tipo()}-resumen-anual.pdf`;
+      await this.pdf.generar(nombre, [resumen]);
+      this.registrarDescarga('pdf', nombre, { trimestre: 0, cuadro: this.tipo(), resumenAnual: true });
+      this.msg.set('Resumen anual descargado');
+    } catch (e) {
+      console.error(e);
+      this.msg.set('No se pudo generar el resumen anual');
+    }
+    this.cargando.set(false);
+  }
+
+  /** Formatea los valores del resumen anual con dos decimales. */
+  dosDecimales(v: number | '' | null | undefined) {
+    return v === '' || v == null || !isFinite(Number(v)) ? '-' : Number(v).toFixed(2);
   }
 }

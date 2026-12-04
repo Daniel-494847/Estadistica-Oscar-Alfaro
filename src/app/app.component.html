@@ -109,10 +109,20 @@
                       </select>
                     </div>
                   </div>
-                  <button class="btn btn-danger w-100 mt-3 fw-bold" (click)="prepararPDF()" [disabled]="cargando()">
-                    <i class="bi bi-file-earmark-pdf me-2"></i>{{ cargando() ? 'Abriendo...' : 'Descargar PDF formularios' }}
+                  <div class="form-check mt-3">
+                    <input class="form-check-input" type="checkbox" id="pdfResumen" [checked]="pdfResumen()" (change)="pdfResumen.set($any($event.target).checked)">
+                    <label class="form-check-label small fw-bold" for="pdfResumen">
+                      <i class="bi bi-calendar-check me-1"></i>Incluir resumen anual
+                    </label>
+                    <div class="form-text mt-1">Agrega una hoja con promedios anuales por área y el porcentaje de temas avanzados y no avanzados.</div>
+                  </div>
+                  <button class="btn btn-danger w-100 mt-3 fw-bold" (click)="prepararPDF()" [disabled]="cargando() || generandoResumen()">
+                    <i class="bi bi-file-earmark-pdf me-2"></i>{{ cargando() ? 'Abriendo...' : (pdfResumen() ? 'Abrir formularios + resumen anual' : 'Descargar PDF formularios') }}
                   </button>
-                  <div class="form-text mt-2">Abre la vista previa. La descarga se realiza al presionar el botón de descarga.</div>
+                  <button class="btn btn-outline-danger w-100 mt-2 fw-bold" (click)="descargarResumenAnualSeparado()" [disabled]="cargando() || generandoResumen()">
+                    <i class="bi bi-file-earmark-bar-graph me-2"></i>{{ generandoResumen() ? 'Generando...' : 'Descargar solo resumen anual' }}
+                  </button>
+                  <div class="form-text mt-2">{{ pdfResumenMsg() || 'Abre la vista previa. La descarga se realiza al presionar el botón de descarga.' }}</div>
                 </div>
               </div>
             </div>
@@ -498,9 +508,15 @@
         <button class="btn btn-danger btn-sm" (click)="descargarPDF()" [disabled]="cargando()"><i class="bi bi-download me-1"></i>PDF</button>
         @if (pdfPreparado()) {
           <span class="badge text-bg-danger">Vista previa · {{ nombreTipo() }} · {{ pdfTrim() === 0 ? '1º, 2º y 3º trimestre' : pdfTrim() + 'º trimestre' }}</span>
+          @if (resumenAnual()) {
+            <span class="badge text-bg-success"><i class="bi bi-calendar-check me-1"></i>Con resumen anual</span>
+            <button class="btn btn-outline-success btn-sm" (click)="descargarSoloResumen()" [disabled]="cargando()">
+              <i class="bi bi-file-earmark-bar-graph me-1"></i>Solo resumen anual
+            </button>
+          }
           @if (pdfTrim() === 0) {
             <button class="btn btn-danger btn-sm fw-bold" (click)="descargarPDFs()" [disabled]="cargando()">
-              <i class="bi bi-download me-1"></i>Descargar los 3 PDF
+              <i class="bi bi-download me-1"></i>Descargar los 3 PDF{{ resumenAnual() ? ' + resumen' : '' }}
             </button>
           }
         }
@@ -595,6 +611,63 @@
     }
     }
   }
+
+  <!-- Resumen anual: se muestra al final de la vista previa o se captura aparte
+       para el botón independiente de descarga. -->
+  @if (resumenAnual(); as r) {
+      <div class="hoja hoja-resumen" [class.hoja-oculta]="vista() !== 'previa'" data-resumen="anual">
+        <div class="cab">
+          <img [src]="escudoUE()" alt="Escudo de la unidad educativa">
+          <div>
+            <div class="b">RESUMEN ANUAL DE PROMEDIOS Y TEMAS AVANZADOS · GESTIÓN {{ gestion() }}</div>
+            <div>UNIDAD EDUCATIVA "{{ nombreUE() }}"</div>
+            <div>EDUCACIÓN PRIMARIA COMUNITARIA VOCACIONAL</div>
+          </div>
+          <img [src]="img.retrato" alt="">
+        </div>
+        <div class="resumen-kpis">
+          <div><span>PROMEDIO GENERAL ANUAL</span><b>{{ dosDecimales(r.total.promedio) }}</b></div>
+          <div><span>% TEMAS AVANZADOS</span><b>{{ dosDecimales(r.total.pctAvanzados) }}%</b></div>
+          <div><span>% TEMAS NO AVANZADOS</span><b>{{ dosDecimales(r.total.pctNoAvanzados) }}%</b></div>
+        </div>
+        <table class="cuadro resumen-anual">
+          <thead>
+            <tr>
+              <th class="area">ÁREA DE APRENDIZAJE</th>
+              <th>PROMEDIO<br>ANUAL</th>
+              <th>TEMAS<br>PROGRAMADOS</th>
+              <th>TEMAS<br>AVANZADOS</th>
+              <th>% TEMAS<br>AVANZADOS</th>
+              <th>% TEMAS<br>NO AVANZADOS</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (f of r.areas; track f.id) {
+              <tr>
+                <th class="area">{{ f.nombre }}</th>
+                <td>{{ dosDecimales(f.promedio) }}</td>
+                <td>{{ f.programados }}</td>
+                <td>{{ f.avanzados }}</td>
+                <td>{{ dosDecimales(f.pctAvanzados) }}%</td>
+                <td>{{ dosDecimales(f.pctNoAvanzados) }}%</td>
+              </tr>
+            }
+            <tr class="tot">
+              <th class="area">TOTALES</th>
+              <td>{{ dosDecimales(r.total.promedio) }}</td>
+              <td>{{ r.total.programados }}</td>
+              <td>{{ r.total.avanzados }}</td>
+              <td>{{ dosDecimales(r.total.pctAvanzados) }}%</td>
+              <td>{{ dosDecimales(r.total.pctNoAvanzados) }}%</td>
+            </tr>
+          </tbody>
+        </table>
+        <div class="pie">
+          <div>PROMEDIO GENERAL ANUAL: <b class="caja">{{ dosDecimales(r.total.promedio) }}</b></div>
+          <input class="lugar" [value]="lugar()" (input)="lugar.set($any($event.target).value)">
+        </div>
+      </div>
+    }
 
   <!-- 4. GRÁFICOS ESTADÍSTICOS DE LA UNIDAD EDUCATIVA -->
   @if (vista() === 'graficos') {
