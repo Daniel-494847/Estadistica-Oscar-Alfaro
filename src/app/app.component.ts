@@ -1022,7 +1022,8 @@ export class AppComponent {
       const datos: Record<string, Fila | undefined> = d?.['datos'] ?? {};
       this.datos.set(datos);
       if (d?.['gestion']) this.gestion.set(d['gestion']);
-      this.lugar.set(d?.['lugar'] || this.lugarPorDefecto());
+      // La fecha del pie siempre parte de la fecha actual; el usuario puede editarla.
+      this.lugar.set(this.lugarPorDefecto());
       // Si el grado actual no tiene datos, mostrar el primero que sí los tenga
       if (autoGrado && !this.conDatos(datos, this.grado())) {
         const anterior = this.grado();
@@ -1162,7 +1163,8 @@ export class AppComponent {
         // Gestión y lugar son comunes a los tres trimestres del cuadro.
         if (t === trims[0]) {
           if (d?.['gestion']) this.gestion.set(d['gestion']);
-          this.lugar.set(d?.['lugar'] || this.lugarPorDefecto());
+          // La fecha del pie siempre parte de la fecha actual; el usuario puede editarla.
+          this.lugar.set(this.lugarPorDefecto());
         }
       }
       this.pdfDatos.set(porTrimestre);
