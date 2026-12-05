@@ -109,15 +109,8 @@
                       </select>
                     </div>
                   </div>
-                  <div class="form-check mt-3">
-                    <input class="form-check-input" type="checkbox" id="pdfResumen" [checked]="pdfResumen()" (change)="pdfResumen.set($any($event.target).checked)">
-                    <label class="form-check-label small fw-bold" for="pdfResumen">
-                      <i class="bi bi-calendar-check me-1"></i>Incluir resumen anual
-                    </label>
-                    <div class="form-text mt-1">Agrega una hoja con promedios anuales por área y el porcentaje de temas avanzados y no avanzados.</div>
-                  </div>
                   <button class="btn btn-danger w-100 mt-3 fw-bold" (click)="prepararPDF()" [disabled]="cargando() || generandoResumen()">
-                    <i class="bi bi-file-earmark-pdf me-2"></i>{{ cargando() ? 'Abriendo...' : (pdfResumen() ? 'Abrir formularios + resumen anual' : 'Descargar PDF formularios') }}
+                    <i class="bi bi-file-earmark-pdf me-2"></i>{{ cargando() ? 'Abriendo...' : 'Descargar PDF formularios' }}
                   </button>
                   <button class="btn btn-outline-danger w-100 mt-2 fw-bold" (click)="descargarResumenAnualSeparado()" [disabled]="cargando() || generandoResumen()">
                     <i class="bi bi-file-earmark-bar-graph me-2"></i>{{ generandoResumen() ? 'Generando...' : 'Descargar solo resumen anual' }}
@@ -135,14 +128,15 @@
                   <span class="badge text-bg-primary rounded-pill">WORD</span>
                 </div>
                 <h2 class="h5 fw-bold mt-3">Descargar informe</h2>
-                <p class="text-body-secondary small">Informe estadístico del trimestre elegido, con cuadros y gráficos.</p>
+                <p class="text-body-secondary small">Informe estadístico del trimestre elegido o resumen anual, con cuadros y gráficos.</p>
                 <div class="bg-body-tertiary border rounded-3 p-3">
-                  <label for="informeTrimMenu" class="form-label small fw-bold">Trimestre</label>
+                  <label for="informeTrimMenu" class="form-label small fw-bold">Periodo</label>
                   <select id="informeTrimMenu" class="form-select form-select-sm" [value]="informeTrim()" (change)="informeTrim.set(+$any($event.target).value)">
                     @for (t of trimestres; track t) { <option [value]="t">{{ t }}º trimestre</option> }
+                    <option value="0">Anual (temas y promedios)</option>
                   </select>
                   <button class="btn btn-primary w-100 mt-3 fw-bold" (click)="descargarInformeDesdeMenu()" [disabled]="generandoInforme()">
-                    <i class="bi bi-download me-2"></i>{{ generandoInforme() ? 'Generando...' : 'Descargar informe Word' }}
+                    <i class="bi bi-download me-2"></i>{{ generandoInforme() ? 'Generando...' : (informeTrim() === 0 ? 'Descargar informe anual Word' : 'Descargar informe Word') }}
                   </button>
                   <div class="form-text mt-2">{{ informeMsg() }}</div>
                 </div>
@@ -508,15 +502,9 @@
         <button class="btn btn-danger btn-sm" (click)="descargarPDF()" [disabled]="cargando()"><i class="bi bi-download me-1"></i>PDF</button>
         @if (pdfPreparado()) {
           <span class="badge text-bg-danger">Vista previa · {{ nombreTipo() }} · {{ pdfTrim() === 0 ? '1º, 2º y 3º trimestre' : pdfTrim() + 'º trimestre' }}</span>
-          @if (resumenAnual()) {
-            <span class="badge text-bg-success"><i class="bi bi-calendar-check me-1"></i>Con resumen anual</span>
-            <button class="btn btn-outline-success btn-sm" (click)="descargarSoloResumen()" [disabled]="cargando()">
-              <i class="bi bi-file-earmark-bar-graph me-1"></i>Solo resumen anual
-            </button>
-          }
           @if (pdfTrim() === 0) {
             <button class="btn btn-danger btn-sm fw-bold" (click)="descargarPDFs()" [disabled]="cargando()">
-              <i class="bi bi-download me-1"></i>Descargar los 3 PDF{{ resumenAnual() ? ' + resumen' : '' }}
+              <i class="bi bi-download me-1"></i>Descargar los 3 PDF
             </button>
           }
         }
@@ -612,62 +600,99 @@
     }
   }
 
-  <!-- Resumen anual: se muestra al final de la vista previa o se captura aparte
-       para el botón independiente de descarga. -->
+  <!-- Resumen anual: una hoja para temas y otra para promedios. Se mantienen
+       fuera de pantalla porque solo se capturan al descargar el resumen. -->
   @if (resumenAnual(); as r) {
-      <div class="hoja hoja-resumen" [class.hoja-oculta]="vista() !== 'previa'" data-resumen="anual">
-        <div class="cab">
-          <img [src]="escudoUE()" alt="Escudo de la unidad educativa">
-          <div>
-            <div class="b">RESUMEN ANUAL DE PROMEDIOS Y TEMAS AVANZADOS · GESTIÓN {{ gestion() }}</div>
-            <div>UNIDAD EDUCATIVA "{{ nombreUE() }}"</div>
-            <div>EDUCACIÓN PRIMARIA COMUNITARIA VOCACIONAL</div>
-          </div>
-          <img [src]="img.retrato" alt="">
+    <div class="hoja hoja-resumen hoja-oculta" data-resumen="anual" data-resumen-tipo="temas">
+      <div class="cab">
+        <img [src]="escudoUE()" alt="Escudo de la unidad educativa">
+        <div>
+          <div class="b">TEMAS PROGRAMADOS Y AVANZADOS ANUALES · GESTIÓN {{ gestion() }}</div>
+          <div>UNIDAD EDUCATIVA "{{ nombreUE() }}"</div>
+          <div>EDUCACIÓN PRIMARIA COMUNITARIA VOCACIONAL</div>
         </div>
-        <div class="resumen-kpis">
-          <div><span>PROMEDIO GENERAL ANUAL</span><b>{{ dosDecimales(r.total.promedio) }}</b></div>
-          <div><span>% TEMAS AVANZADOS</span><b>{{ dosDecimales(r.total.pctAvanzados) }}%</b></div>
-          <div><span>% TEMAS NO AVANZADOS</span><b>{{ dosDecimales(r.total.pctNoAvanzados) }}%</b></div>
-        </div>
-        <table class="cuadro resumen-anual">
-          <thead>
-            <tr>
-              <th class="area">ÁREA DE APRENDIZAJE</th>
-              <th>PROMEDIO<br>ANUAL</th>
-              <th>TEMAS<br>PROGRAMADOS</th>
-              <th>TEMAS<br>AVANZADOS</th>
-              <th>% TEMAS<br>AVANZADOS</th>
-              <th>% TEMAS<br>NO AVANZADOS</th>
-            </tr>
-          </thead>
-          <tbody>
-            @for (f of r.areas; track f.id) {
-              <tr>
-                <th class="area">{{ f.nombre }}</th>
-                <td>{{ dosDecimales(f.promedio) }}</td>
-                <td>{{ f.programados }}</td>
-                <td>{{ f.avanzados }}</td>
-                <td>{{ dosDecimales(f.pctAvanzados) }}%</td>
-                <td>{{ dosDecimales(f.pctNoAvanzados) }}%</td>
-              </tr>
-            }
-            <tr class="tot">
-              <th class="area">TOTALES</th>
-              <td>{{ dosDecimales(r.total.promedio) }}</td>
-              <td>{{ r.total.programados }}</td>
-              <td>{{ r.total.avanzados }}</td>
-              <td>{{ dosDecimales(r.total.pctAvanzados) }}%</td>
-              <td>{{ dosDecimales(r.total.pctNoAvanzados) }}%</td>
-            </tr>
-          </tbody>
-        </table>
-        <div class="pie">
-          <div>PROMEDIO GENERAL ANUAL: <b class="caja">{{ dosDecimales(r.total.promedio) }}</b></div>
-          <input class="lugar" [value]="lugar()" (input)="lugar.set($any($event.target).value)">
-        </div>
+        <img [src]="img.retrato" alt="">
       </div>
-    }
+      <div class="resumen-kpis">
+        <div><span>TEMAS PROGRAMADOS</span><b>{{ r.total.programados }}</b></div>
+        <div><span>TEMAS AVANZADOS</span><b>{{ r.total.avanzados }}</b></div>
+        <div><span>% TEMAS AVANZADOS</span><b>{{ dosDecimales(r.total.pctAvanzados) }}%</b></div>
+        <div><span>% TEMAS NO AVANZADOS</span><b>{{ dosDecimales(r.total.pctNoAvanzados) }}%</b></div>
+      </div>
+      <table class="cuadro resumen-anual resumen-temas">
+        <thead>
+          <tr>
+            <th class="area">ÁREA DE APRENDIZAJE</th>
+            <th>TEMAS<br>PROGRAMADOS</th>
+            <th>TEMAS<br>AVANZADOS</th>
+            <th>% TEMAS<br>AVANZADOS</th>
+            <th>% TEMAS<br>NO AVANZADOS</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (f of r.areas; track f.id) {
+            <tr>
+              <th class="area">{{ f.nombre }}</th>
+              <td>{{ f.programados }}</td>
+              <td>{{ f.avanzados }}</td>
+              <td>{{ dosDecimales(f.pctAvanzados) }}%</td>
+              <td>{{ dosDecimales(f.pctNoAvanzados) }}%</td>
+            </tr>
+          }
+          <tr class="tot">
+            <th class="area">TOTALES</th>
+            <td>{{ r.total.programados }}</td>
+            <td>{{ r.total.avanzados }}</td>
+            <td>{{ dosDecimales(r.total.pctAvanzados) }}%</td>
+            <td>{{ dosDecimales(r.total.pctNoAvanzados) }}%</td>
+          </tr>
+        </tbody>
+      </table>
+      <div class="pie">
+        <div>TOTAL DE TEMAS PROGRAMADOS: <b class="caja">{{ r.total.programados }}</b></div>
+        <input class="lugar" [value]="lugar()" (input)="lugar.set($any($event.target).value)">
+      </div>
+    </div>
+
+    <div class="hoja hoja-resumen hoja-oculta" data-resumen="anual" data-resumen-tipo="promedios">
+      <div class="cab">
+        <img [src]="escudoUE()" alt="Escudo de la unidad educativa">
+        <div>
+          <div class="b">PROMEDIOS ANUALES POR ÁREA · GESTIÓN {{ gestion() }}</div>
+          <div>UNIDAD EDUCATIVA "{{ nombreUE() }}"</div>
+          <div>EDUCACIÓN PRIMARIA COMUNITARIA VOCACIONAL</div>
+        </div>
+        <img [src]="img.retrato" alt="">
+      </div>
+      <div class="resumen-kpis resumen-kpis-promedios">
+        <div><span>PROMEDIO GENERAL ANUAL</span><b>{{ dosDecimales(r.total.promedio) }}</b></div>
+      </div>
+      <table class="cuadro resumen-anual resumen-promedios">
+        <thead>
+          <tr>
+            <th class="area">ÁREA DE APRENDIZAJE</th>
+            <th>PROMEDIO<br>ANUAL</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (f of r.areas; track f.id) {
+            <tr>
+              <th class="area">{{ f.nombre }}</th>
+              <td>{{ dosDecimales(f.promedio) }}</td>
+            </tr>
+          }
+          <tr class="tot">
+            <th class="area">TOTALES</th>
+            <td>{{ dosDecimales(r.total.promedio) }}</td>
+          </tr>
+        </tbody>
+      </table>
+      <div class="pie">
+        <div>PROMEDIO GENERAL ANUAL: <b class="caja">{{ dosDecimales(r.total.promedio) }}</b></div>
+        <input class="lugar" [value]="lugar()" (input)="lugar.set($any($event.target).value)">
+      </div>
+    </div>
+  }
 
   <!-- 4. GRÁFICOS ESTADÍSTICOS DE LA UNIDAD EDUCATIVA -->
   @if (vista() === 'graficos') {
@@ -751,15 +776,16 @@
       <div class="card mt-4">
         <div class="card-body">
           <div class="row g-2 align-items-center">
-            <div class="col-12 col-md-auto"><label for="informeTrim" class="fw-bold mb-0">Descargar informe por trimestre:</label></div>
+            <div class="col-12 col-md-auto"><label for="informeTrim" class="fw-bold mb-0">Descargar informe:</label></div>
             <div class="col-12 col-sm-6 col-md-3">
               <select id="informeTrim" class="form-select" [value]="informeTrim()" (change)="informeTrim.set(+$any($event.target).value)">
                 @for (t of trimestres; track t) { <option [value]="t">{{ t }}º trimestre</option> }
+                <option value="0">Anual (temas y promedios)</option>
               </select>
             </div>
             <div class="col-12 col-sm-6 col-md-3">
               <button class="btn btn-primary w-100" (click)="descargarInformeWord()" [disabled]="generandoInforme()">
-                <i class="bi bi-download me-1"></i>{{ generandoInforme() ? 'Generando...' : 'Descargar informe Word' }}
+                <i class="bi bi-download me-1"></i>{{ generandoInforme() ? 'Generando...' : (informeTrim() === 0 ? 'Descargar informe anual' : 'Descargar informe Word') }}
               </button>
             </div>
             <div class="col-12"><span class="small text-muted">{{ informeMsg() }}</span></div>

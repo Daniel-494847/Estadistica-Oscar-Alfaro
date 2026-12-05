@@ -104,7 +104,8 @@ export class PdfService {
       if (i) doc.addPage();
       const hoja = paginas[i];
       const x = this.margen + (ancho - hoja.anchoMM) / 2;
-      const y = this.margen + (alto - hoja.altoMM) / 2;
+      // El contenido siempre se alinea al borde superior del área imprimible.
+      const y = this.margen;
       doc.addImage(url, 'JPEG', x, y, hoja.anchoMM, hoja.altoMM, undefined, 'FAST');
     });
     return doc;
@@ -197,7 +198,7 @@ export class PdfService {
 <style>
   @page { size: letter landscape; margin: ${this.margen}mm; }
   html, body { margin: 0; padding: 0; background: #fff; }
-  .hoja { width: ${ancho}mm; height: ${alto}mm; display: flex; align-items: center; justify-content: center;
+  .hoja { width: ${ancho}mm; height: ${alto}mm; display: flex; align-items: flex-start; justify-content: center;
           overflow: hidden; page-break-after: always; break-after: page; }
   .hoja:last-child { page-break-after: auto; break-after: auto; }
   img { display: block; }

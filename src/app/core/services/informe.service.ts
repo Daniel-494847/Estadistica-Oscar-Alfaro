@@ -1,5 +1,5 @@
 import { Injectable } from '@angular/core';
-import { GRADOS } from '../models/config';
+import { GRADOS, ResumenAnual } from '../models/config';
 
 export interface DatosInforme {
   nombreUE: string;
@@ -11,6 +11,12 @@ export interface DatosInforme {
   charts: any[];
   tipoGrafico: string;
   columnasGraficos: number;
+}
+
+export interface DatosInformeAnual {
+  nombreUE: string;
+  gestion: string;
+  resumen: ResumenAnual;
 }
 
 /** Genera el informe estadístico en Word (docx) con tablas e imágenes de los gráficos. */
@@ -123,6 +129,92 @@ export class InformeService {
     const a = document.createElement('a');
     a.href = url;
     a.download = `informe-estadistico-${t}trim.docx`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  }
+
+  /** Genera el informe anual en Word: temas programados y promedios, en hojas separadas. */
+  async generarWordAnual(p: DatosInformeAnual): Promise<void> {
+    const {
+      Document, Packer, Paragraph, TextRun, Table, TableRow, TableCell,
+      HeadingLevel, AlignmentType, WidthType, PageOrientation,
+      TableLayoutType, VerticalAlign,
+    } = await import('docx');
+    const d = (v: any, dec = 0) => {
+      if (v === '' || v == null) return '-';
+      const n = Number(String(v).replace('%', ''));
+      return isFinite(n) ? n.toFixed(dec) : String(v);
+    };
+    const celda = (texto: string, op: any = {}) => new TableCell({
+      children: [new Paragraph({
+        children: [new TextRun({ text: texto, bold: !!op.bold, size: 20 })],
+        alignment: op.center ? AlignmentType.CENTER : AlignmentType.JUSTIFIED,
+        spacing: { before: 20, after: 20, line: 240 },
+      })],
+      ...(op.ancho ? { width: { size: op.ancho, type: WidthType.PERCENTAGE } } : {}),
+      margins: { top: 60, bottom: 60, left: 90, right: 90 },
+      verticalAlign: VerticalAlign.CENTER,
+    });
+    const tabla = (cabeceras: string[], filasTabla: string[][], anchos?: number[]) => new Table({
+      width: { size: 100, type: WidthType.PERCENTAGE },
+      layout: TableLayoutType.FIXED,
+      rows: [
+        new TableRow({ tableHeader: true, children: cabeceras.map((h, j) => celda(h, { bold: true, center: true, ancho: anchos?.[j] })) }),
+        ...filasTabla.map(f => new TableRow({ children: f.map((v, j) => celda(v, { center: j > 0, ancho: anchos?.[j] })) })),
+      ],
+    });
+    const titulo = (texto: string) => new Paragraph({ text: texto, heading: HeadingLevel.HEADING_1, spacing: { before: 200, after: 120 } });
+    const centro = (texto: string, size: number, after = 80) => new Paragraph({
+      children: [new TextRun({ text: texto, bold: true, size })], alignment: AlignmentType.CENTER, spacing: { after },
+    });
+
+    const r = p.resumen;
+    const filasTemas = [
+      ...r.areas.map(f => [
+        f.nombre,
+        d(f.programados),
+        d(f.avanzados),
+        d(f.pctAvanzados, 2) + '%',
+        d(f.pctNoAvanzados, 2) + '%',
+      ]),
+      ['TOTALES', d(r.total.programados), d(r.total.avanzados), d(r.total.pctAvanzados, 2) + '%', d(r.total.pctNoAvanzados, 2) + '%'],
+    ];
+    const filasPromedios = [
+      ...r.areas.map(f => [f.nombre, d(f.promedio, 2)]),
+      ['TOTALES', d(r.total.promedio, 2)],
+    ];
+
+    const children: any[] = [
+      centro('INFORME ESTADÍSTICO ANUAL', 32),
+      centro(`UNIDAD EDUCATIVA "${p.nombreUE}" · GESTIÓN ${p.gestion}`, 24),
+      centro('RESUMEN ANUAL', 24, 240),
+      titulo('1. Temas programados y avanzados anuales'),
+      tabla(
+        ['ÁREA DE APRENDIZAJE', 'TEMAS PROGRAMADOS', 'TEMAS AVANZADOS', '% AVANZADOS', '% NO AVANZADOS'],
+        filasTemas,
+        [40, 15, 15, 15, 15],
+      ),
+      // Los promedios anuales van al final del documento, debajo de los temas.
+      titulo('2. Promedios anuales por área'),
+      tabla(['ÁREA DE APRENDIZAJE', 'PROMEDIO ANUAL'], filasPromedios, [70, 30]),
+    ];
+
+    const doc = new Document({
+      sections: [{
+        properties: { page: {
+          size: { width: 12240, height: 15840, orientation: PageOrientation.LANDSCAPE },
+          margin: { top: 720, right: 720, bottom: 720, left: 720 },
+        } },
+        children,
+      }],
+    });
+    const blob = await Packer.toBlob(doc);
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'informe-estadistico-anual.docx';
     document.body.appendChild(a);
     a.click();
     a.remove();

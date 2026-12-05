@@ -44,6 +44,11 @@
     .cuadro.resumen-anual { font-size: 10pt; }
     .cuadro.resumen-anual th, .cuadro.resumen-anual td { height: auto; padding: 4px 6px; }
     .cuadro.resumen-anual th.area { width: 32%; text-align: left; font-size: 9.5pt; }
+    .cuadro.resumen-temas th.area { width: 38%; }
+    .cuadro.resumen-promedios th.area { width: 68%; }
+    .cuadro.resumen-promedios th, .cuadro.resumen-promedios td { height: 34px; padding: 7px 8px; font-size: 11pt; }
+    .resumen-kpis.resumen-kpis-promedios { max-width: 420px; margin: 12px auto; }
+    .resumen-kpis.resumen-kpis-promedios b { font-size: 22pt; }
     /* Segunda hoja: lista nominal de reprobados por grado */
     .hoja + .hoja { margin-top: 24px; page-break-before: always; break-before: page; }
     .cuadro.reprobados { table-layout: auto; font-size: 11pt; }
